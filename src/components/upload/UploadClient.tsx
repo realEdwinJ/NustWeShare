@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { CloudUpload, EyeOff, Heart, PartyPopper, RotateCcw } from "lucide-react";
+import { CloudUpload, EyeOff, Heart, Info, PartyPopper, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ModuleSelector, type ModuleOption } from "./ModuleSelector";
 import { FileCard, type FileMeta } from "./FileCard";
@@ -78,13 +78,14 @@ export function UploadClient() {
       else if (files.some((x) => x.file.name === f.name && x.file.size === f.size)) problems.push(`${f.name} is already added`);
       else {
         const s = parseFilename(f.name);
-        const type = s.assessmentType ?? ((ASSESSMENT_TYPES as readonly string[]).includes(prefType) ? prefType : "EXAM");
+        // Never guessed: type/year come from the filename or the request link, otherwise the student chooses
+        const type = s.assessmentType ?? ((ASSESSMENT_TYPES as readonly string[]).includes(prefType) ? prefType : "");
         next.push({
           key: `${f.name}-${f.size}-${Math.random()}`,
           file: f,
           assessmentType: type,
-          assessmentNumber: type === "EXAM" || type === "SUPPLEMENTARY" ? null : (s.assessmentNumber ?? 1),
-          academicYear: s.year ?? prefYear ?? new Date().getFullYear(),
+          assessmentNumber: !type || type === "EXAM" || type === "SUPPLEMENTARY" ? null : (s.assessmentNumber ?? 1),
+          academicYear: s.year ?? prefYear ?? null,
           semester: s.semester ?? null, // never guessed: if the filename doesn't say, the student picks
           suggested: !!(s.year || s.assessmentType || s.semester),
           state: "ready",
@@ -159,7 +160,7 @@ export function UploadClient() {
   }
 
   const pending = files.filter((f) => f.state === "ready" || f.state === "error").length;
-  const missingSemester = files.filter((f) => (f.state === "ready" || f.state === "error") && !f.semester).length;
+  const missingDetails = files.filter((f) => (f.state === "ready" || f.state === "error") && (!f.semester || !f.academicYear || !f.assessmentType)).length;
   const done = files.length > 0 && pending === 0 && !busy;
   const addedCount = files.filter((f) => f.state === "added").length;
 
@@ -208,7 +209,7 @@ export function UploadClient() {
                 onChange={(p) => patch(f.key, p)}
                 onRemove={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}
                 canApplyAll={files.length > 1}
-                onApplyAll={() => setFiles((cur) => cur.map((x) => (x.state === "ready" ? { ...x, academicYear: f.academicYear, semester: f.semester ?? x.semester } : x)))}
+                onApplyAll={() => setFiles((cur) => cur.map((x) => (x.state === "ready" ? { ...x, academicYear: f.academicYear ?? x.academicYear, semester: f.semester ?? x.semester } : x)))}
               />
             ))}
           </div>
@@ -216,10 +217,18 @@ export function UploadClient() {
       </section>
 
       {done ? (
-        <div className="rounded-3xl border border-success/40 bg-success-soft/40 p-6 text-center">
-          <PartyPopper className="mx-auto size-8 text-success" />
-          <p className="mt-2 text-lg font-semibold">{addedCount ? `You shared ${addedCount} paper${addedCount === 1 ? "" : "s"}!` : "All done"}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Every paper helps the next NUST student.</p>
+        <div className={cn("rounded-3xl border p-6 text-center", addedCount ? "border-success/40 bg-success-soft/40" : "bg-card")}>
+          {addedCount ? <PartyPopper className="mx-auto size-8 text-success" /> : <Info className="mx-auto size-8 text-info" />}
+          <p className="mt-2 text-lg font-semibold">
+            {addedCount ? `You shared ${addedCount} paper${addedCount === 1 ? "" : "s"}!` : "Nothing new to add"}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {addedCount
+              ? "Every paper helps the next NUST student."
+              : files.some((f) => f.state === "duplicate")
+                ? "These papers are already on NustWeShare — follow the links above to open them. Thanks for checking!"
+                : "None of the files could be added. Check the messages above and try again."}
+          </p>
           <div className="mt-5 flex flex-wrap justify-center gap-2">
             {mod && <Link href={`/modules/${mod.code.toLowerCase()}`} className={buttonVariants()}>View {mod.code}</Link>}
             <Button variant="outline" onClick={() => setFiles([])}><RotateCcw /> Upload more</Button>
@@ -245,12 +254,12 @@ export function UploadClient() {
               Pick the module above — every paper needs one.
             </p>
           )}
-          {missingSemester > 0 && !busy && (
+          {missingDetails > 0 && !busy && (
             <p className="text-sm text-warning sm:order-first sm:basis-full" role="status">
-              Choose the semester for {missingSemester} file{missingSemester === 1 ? "" : "s"} — it&apos;s on the paper&apos;s cover page.
+              Choose the type, year and semester for {missingDetails} file{missingDetails === 1 ? "" : "s"} — they&apos;re on the paper&apos;s cover page.
             </p>
           )}
-          <Button size="lg" variant="brand" onClick={submit} disabled={!mod || pending === 0 || busy || missingSemester > 0} loading={busy}>
+          <Button size="lg" variant="brand" onClick={submit} disabled={!mod || pending === 0 || busy || missingDetails > 0} loading={busy}>
             {busy ? "Uploading…" : <><Heart /> Share {pending || ""} paper{pending === 1 ? "" : "s"}</>}
           </Button>
         </div>

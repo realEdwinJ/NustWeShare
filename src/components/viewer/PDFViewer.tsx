@@ -481,7 +481,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
     >
       {/* Toolbar */}
       <div className="flex flex-wrap items-center gap-1 border-b bg-surface/95 px-2 py-1.5 backdrop-blur sm:gap-1.5 sm:px-3" role="toolbar" aria-label="Reader controls">
-        <Button variant="ghost" size="icon-sm" onClick={() => setSidebar((v) => !v)} aria-pressed={sidebar} aria-label="Toggle page thumbnails" className="hidden sm:inline-flex" disabled={status !== "ready"}>
+        <Button variant="ghost" size="icon-sm" onClick={() => setSidebar((v) => !v)} aria-pressed={sidebar} aria-label="Toggle page thumbnails" disabled={status !== "ready"}>
           <PanelLeft />
         </Button>
         <div className="flex items-center gap-0.5">
@@ -674,7 +674,18 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
 
       {status === "ready" && (
         <div className="relative flex min-h-0 flex-1">
-          {sidebar && <Thumbnails pdf={pdfRef.current} sizes={sizes} current={page} onSelect={(n) => goTo(n, "auto")} />}
+          {sidebar && (
+            <Thumbnails
+              pdf={pdfRef.current}
+              sizes={sizes}
+              current={page}
+              onSelect={(n) => {
+                goTo(n, "auto");
+                // On phones the strip overlays the page; close it after choosing
+                if (window.matchMedia("(max-width: 639px)").matches) setSidebar(false);
+              }}
+            />
+          )}
           <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-auto overscroll-contain outline-none" tabIndex={0} aria-label="Pages">
             <div className="mx-auto flex w-max min-w-full flex-col items-center" style={{ paddingTop: GAP, paddingBottom: GAP * 2, gap: GAP }}>
               {sizes.map((s, i) => {
@@ -756,7 +767,7 @@ function Thumbnails({ pdf, sizes, current, onSelect }: { pdf: any; sizes: PageSi
   }, [current]);
 
   return (
-    <div ref={ref} className="w-40 shrink-0 overflow-y-auto border-r bg-surface/60 p-3" aria-label="Page thumbnails">
+    <div ref={ref} className="absolute inset-y-0 left-0 z-20 w-36 shrink-0 overflow-y-auto border-r bg-surface p-3 shadow-[var(--shadow-pop)] sm:static sm:z-auto sm:w-40 sm:bg-surface/60 sm:shadow-none" aria-label="Page thumbnails">
       <div className="flex flex-col items-center gap-3">
         {sizes.map((s, i) => (
           <button

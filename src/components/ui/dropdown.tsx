@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
@@ -20,9 +20,25 @@ export function Dropdown({
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [shiftX, setShiftX] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const id = useId();
+
+  // Keep the open menu inside the viewport (e.g. a right-aligned menu on a 320px phone)
+  useLayoutEffect(() => {
+    if (!open) {
+      setShiftX(0);
+      return;
+    }
+    const el = menuRef.current;
+    if (!el) return;
+    const pad = 8;
+    const r = el.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    if (r.left < pad) setShiftX(pad - r.left);
+    else if (r.right > vw - pad) setShiftX(vw - pad - r.right);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -56,6 +72,7 @@ export function Dropdown({
         {open && (
           <div
             ref={menuRef}
+            style={{ translate: shiftX ? `${shiftX}px 0` : undefined, maxWidth: "calc(100vw - 16px)" }}
             id={id}
             role="menu"
             aria-label={label}

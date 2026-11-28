@@ -7,6 +7,7 @@ import { paperFiles } from "@/db/schema/paper_files";
 import { randomUUID } from "crypto";
 import { validatePdfFile, validatePdfMagic } from "@/lib/validation/pdf";
 import { AppError } from "@/lib/errors";
+import { ASSESSMENT_TYPES } from "@/lib/papers/format";
 import { sha256 } from "@/lib/duplicates/sha256";
 import { fingerprintFromText } from "@/lib/duplicates/textFingerprint";
 import { extractPdfText } from "@/lib/pdf/extractText";
@@ -192,8 +193,9 @@ export async function POST(req: NextRequest) {
       const assessmentType = (meta.assessmentType as any) ?? null; // may be null if skipped (Spec 13 optional)
       const assessmentNumber = meta.assessmentNumber ?? null;
 
-      // Type is required by the schema; a skipped type defaults to EXAM (which needs no number)
-      const finalType = assessmentType || "EXAM";
+      if (!assessmentType) throw new AppError("Choose the paper type (test, exam…).", "TYPE_REQUIRED", 400);
+      if (!(ASSESSMENT_TYPES as readonly string[]).includes(String(assessmentType))) throw new AppError("Unknown paper type.", "INVALID_TYPE", 400);
+      const finalType = assessmentType;
       const finalNumber = finalType === "EXAM" || finalType === "SUPPLEMENTARY" ? null : (assessmentNumber ?? null);
 
       // Validate year/semester range
@@ -224,13 +226,16 @@ export async function POST(req: NextRequest) {
       if (extracted.text.trim().length > 50) {
         textFingerprint = fingerprintFromText(extracted.text);
         // Same text as a paper with a different identity → likely a mislabelled duplicate. Same identity is fine (another scan).
+        // Look at every paper carrying this text: if the target paper already has it, this is just another
+        // scan of the same paper (allowed). Only flag when the text exists solely under OTHER paper details.
         const existingByText = await db
-          .select({ paperId: paperFiles.paperId })
+          .selectDistinct({ paperId: paperFiles.paperId })
           .from(paperFiles)
           .innerJoin(papers, eq(paperFiles.paperId, papers.id))
           .where(and(eq(paperFiles.textFingerprint, textFingerprint), eq(papers.status, "active")))
-          .limit(1);
-        if (existingByText.length > 0 && existingByText[0].paperId !== paperId) {
+          .limit(50);
+        const onTarget = existingByText.some((r) => r.paperId === paperId);
+        if (existingByText.length > 0 && !onTarget) {
           if (paperCreated) await db.delete(papers).where(eq(papers.id, paperId)).catch(() => {});
           results.push({
             filename: originalName,

@@ -13,7 +13,7 @@ export type FileMeta = {
   file: File;
   assessmentType: string;
   assessmentNumber: number | null;
-  academicYear: number;
+  academicYear: number | null;
   semester: number | null;
   suggested: boolean;
   state: UploadState;
@@ -58,7 +58,13 @@ export function FileCard({ meta, onChange, onRemove, onApplyAll, canApplyAll }: 
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <label className="text-xs font-medium text-muted-foreground">
             Type
-            <Select value={meta.assessmentType} onChange={(e) => onChange({ assessmentType: e.target.value, assessmentNumber: typeHasNumber(e.target.value) ? meta.assessmentNumber ?? 1 : null })} className="mt-1 h-10 text-sm text-foreground">
+            <Select
+              value={meta.assessmentType}
+              onChange={(e) => onChange({ assessmentType: e.target.value, assessmentNumber: typeHasNumber(e.target.value) ? meta.assessmentNumber ?? 1 : null })}
+              aria-invalid={!meta.assessmentType || undefined}
+              className={cn("mt-1 h-10 text-sm text-foreground", !meta.assessmentType && "border-warning")}
+            >
+              <option value="" disabled>Choose…</option>
               {ASSESSMENT_TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
             </Select>
           </label>
@@ -71,7 +77,13 @@ export function FileCard({ meta, onChange, onRemove, onApplyAll, canApplyAll }: 
           </label>
           <label className="text-xs font-medium text-muted-foreground">
             Year
-            <Select value={meta.academicYear} onChange={(e) => onChange({ academicYear: Number(e.target.value) })} className="mt-1 h-10 text-sm text-foreground">
+            <Select
+              value={meta.academicYear ?? ""}
+              onChange={(e) => onChange({ academicYear: e.target.value ? Number(e.target.value) : null })}
+              aria-invalid={!meta.academicYear || undefined}
+              className={cn("mt-1 h-10 text-sm text-foreground", !meta.academicYear && "border-warning")}
+            >
+              <option value="" disabled>Choose…</option>
               {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
             </Select>
           </label>
