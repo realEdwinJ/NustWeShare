@@ -29,7 +29,9 @@
 	"hyperdrive": [
 		{
 			"binding": "HYPERDRIVE",
-			"id": "46fc43cba63945b981c8cd8b2d9a47bc"
+			"id": "46fc43cba63945b981c8cd8b2d9a47bc",
+			// Only used by the local emulator (wrangler dev / OpenNext deploy step); not a production credential
+			"localConnectionString": "postgresql://postgres:postgres@localhost:5432/nustweshare"
 		}
 	]
 }
