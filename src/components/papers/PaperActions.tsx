@@ -35,13 +35,13 @@ export function PaperActions({ paper, title, shareText, downloadUrl, filename, s
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex items-center gap-2 sm:flex-wrap">
       {hasFile && (
         <a href={downloadUrl} className={buttonVariants({ className: "flex-1 sm:flex-none" })} download={filename}>
           <Download /> Download PDF
         </a>
       )}
-      <SaveButton paperId={paper.id} initial={saved} />
+      <SaveButton paperId={paper.id} initial={saved} compactOnMobile />
       <div className="hidden items-center gap-2 sm:flex">
         <ShareButton title={title} text={shareText} />
         {canEdit && <EditPaperDialog paper={paper} />}

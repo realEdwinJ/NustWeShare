@@ -15,6 +15,7 @@ export function SaveButton({
   variant = "outline",
   size = "default",
   iconOnly,
+  compactOnMobile,
 }: {
   paperId?: string;
   moduleCode?: string;
@@ -22,6 +23,8 @@ export function SaveButton({
   variant?: ButtonVariant;
   size?: ButtonSize;
   iconOnly?: boolean;
+  /** Show only the icon below the sm breakpoint (label stays for screen readers). */
+  compactOnMobile?: boolean;
 }) {
   const user = useSession();
   const router = useRouter();
@@ -75,7 +78,7 @@ export function SaveButton({
   return (
     <Button variant={saved && !iconOnly ? "secondary" : variant} size={iconOnly ? (size === "sm" ? "icon-sm" : "icon") : size} onClick={toggle} disabled={busy} aria-pressed={saved} aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}>
       <Icon className={saved ? "text-info" : undefined} />
-      {!iconOnly && label}
+      {!iconOnly && (compactOnMobile ? <span className="sr-only sm:not-sr-only">{label}</span> : label)}
     </Button>
   );
 }
