@@ -105,8 +105,8 @@ export function FileCard({ meta, onChange, onRemove, onApplyAll, canApplyAll, on
               <option value="" disabled>
                 Choose…
               </option>
-              <option value={1}>Semester 1</option>
-              <option value={2}>Semester 2</option>
+              <option value={1}>1</option>
+              <option value={2}>2</option>
             </Select>
           </label>
           {canApplyAll && (
@@ -128,7 +128,7 @@ export function FileCard({ meta, onChange, onRemove, onApplyAll, canApplyAll, on
           </p>
           <p className="mt-1 text-xs text-muted-foreground">Sure yours are right? Upload it anyway — a moderator will compare the two and fix whichever is mislabelled.</p>
           {onConfirm && (
-            <Button size="sm" variant="outline" className="mt-2.5" onClick={onConfirm} disabled={busy}>
+            <Button size="sm" variant="outline" className="mt-2.5 h-auto min-h-8 whitespace-normal py-1.5 text-left" onClick={onConfirm} disabled={busy}>
               <ShieldCheck /> My details are right — upload for review
             </Button>
           )}
