@@ -23,7 +23,7 @@ function apply(t: ThemePref): "light" | "dark" {
   return dark ? "dark" : "light";
 }
 
-export function ThemeProvider({ children, serverTheme }: { children: React.ReactNode; serverTheme?: ThemePref }) {
+export function ThemeProvider({ children, serverTheme, serverReduceMotion }: { children: React.ReactNode; serverTheme?: ThemePref; serverReduceMotion?: boolean }) {
   const [theme, setThemeState] = useState<ThemePref>("system");
   const [resolved, setResolved] = useState<"light" | "dark">("light");
 
@@ -44,6 +44,15 @@ export function ThemeProvider({ children, serverTheme }: { children: React.React
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
   }, [serverTheme]);
+
+  // Reduce motion follows the account too (the head script only knows this device's choice)
+  useEffect(() => {
+    if (serverReduceMotion === undefined) return;
+    try {
+      localStorage.setItem("nws-reduce-motion", serverReduceMotion ? "1" : "0");
+    } catch {}
+    document.documentElement.classList.toggle("reduce-motion", serverReduceMotion);
+  }, [serverReduceMotion]);
 
   const setTheme = useCallback((t: ThemePref) => {
     try {

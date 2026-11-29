@@ -25,6 +25,8 @@ export async function GET(req: NextRequest) {
       reportCount: sql<number>`count(${reports.id})`.mapWith(Number),
       reasons: sql<string[]>`array_agg(distinct ${reports.reason}::text)`,
       lastReportAt: sql<Date>`max(${reports.createdAt})`,
+      // What reporters (and the upload conflict check) actually wrote — newest first
+      notes: sql<Array<{ reason: string; details: string; at: string; system: boolean }> | null>`json_agg(json_build_object('reason', ${reports.reason}, 'details', ${reports.details}, 'at', ${reports.createdAt}, 'system', coalesce(${reports.reporterIpHash} like 'system:%', false)) order by ${reports.createdAt} desc) filter (where ${reports.details} is not null and ${reports.details} <> '')`,
     })
     .from(reports)
     .innerJoin(papers, eq(reports.paperId, papers.id))

@@ -11,7 +11,7 @@ import { ASSESSMENT_TYPES, TYPE_LABEL, typeHasNumber } from "@/lib/papers/format
 
 type P = { id: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null };
 
-export function EditPaperDialog({ paper, compact, open: openProp, onOpenChange, hideTrigger }: { paper: P; compact?: boolean; open?: boolean; onOpenChange?: (v: boolean) => void; hideTrigger?: boolean }) {
+export function EditPaperDialog({ paper, compact, open: openProp, onOpenChange, hideTrigger, onSaved }: { paper: P; compact?: boolean; open?: boolean; onOpenChange?: (v: boolean) => void; hideTrigger?: boolean; onSaved?: () => void }) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (v: boolean) => (onOpenChange ? onOpenChange(v) : setOpenState(v));
@@ -42,6 +42,7 @@ export function EditPaperDialog({ paper, compact, open: openProp, onOpenChange, 
     if (!res.ok) return setErr(j.error?.message || "Couldn't save.");
     setOpen(false);
     toast({ tone: "success", title: "Paper details updated" });
+    onSaved?.();
     router.refresh();
   }
 

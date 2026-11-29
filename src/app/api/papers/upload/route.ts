@@ -29,9 +29,14 @@ export const dynamic = "force-dynamic";
 // POST /api/papers/upload — ghost-first, module required, multi-file, per-file metadata optional
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const rl = await rateLimitShared({ key: `upload:${hashIp(ip).slice(0, 16)}`, limit: limits.upload.limit, windowMs: limits.upload.windowMs });
+  // Signed-in uploads are limited per account; guests share a generous per-network cap (campus Wi-Fi)
+  const sessionUser = await getUserFromRequest(req);
+  const rl = sessionUser
+    ? await rateLimitShared({ key: `upload:u:${sessionUser.id}`, limit: limits.uploadUser.limit, windowMs: limits.uploadUser.windowMs })
+    : await rateLimitShared({ key: `upload:${hashIp(ip).slice(0, 16)}`, limit: limits.upload.limit, windowMs: limits.upload.windowMs });
   if (!rl.allowed) {
-    return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Too many uploads. Try again later." } }, { status: 429 });
+    const mins = Math.max(1, Math.ceil((rl.resetAt - Date.now()) / 60000));
+    return NextResponse.json({ error: { code: "RATE_LIMITED", message: `You've hit the hourly upload limit. Try again in ${mins} minute${mins === 1 ? "" : "s"}.` } }, { status: 429 });
   }
 
   let form: FormData;
@@ -128,7 +133,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Optional profile: signed-in uploads count towards your profile; "anonymous" hides your name publicly
-  const currentUser = await getUserFromRequest(req);
+  const currentUser = sessionUser;
   const uploaderId: string | null = currentUser?.id ?? null;
   const anonField = form.get("anonymous");
   const hideUploader = currentUser ? (anonField != null ? String(anonField) === "1" || String(anonField) === "true" : currentUser.uploadAnonymously) : false;
@@ -175,11 +180,14 @@ export async function POST(req: NextRequest) {
       if (existingFile.length > 0) {
         // Exact binary duplicate — return existing paper, don't store again (Spec 74)
         const existingPaper = await db.select().from(papers).where(eq(papers.id, existingFile[0].paperId)).limit(1);
+        const ep = existingPaper[0];
+        const epCode = ep ? (await db.select({ code: modules.code }).from(modules).where(eq(modules.id, ep.moduleId)).limit(1))[0]?.code : undefined;
+        const where = ep && epCode ? paperTitle({ moduleCode: epCode, academicYear: ep.academicYear, semester: ep.semester, assessmentType: ep.assessmentType as string, assessmentNumber: ep.assessmentNumber }) : null;
         results.push({
           filename: originalName,
           status: "duplicate",
-          paperId: existingPaper[0]?.id,
-          message: "Exact duplicate — file already exists. Using existing paper.",
+          paperId: ep?.id,
+          message: where ? `We already have this exact file — it's filed as ${where}.` : "We already have this exact file.",
           duplicatePaper: existingPaper[0] ? { id: existingPaper[0].id, moduleId: existingPaper[0].moduleId } : undefined,
         });
         continue;

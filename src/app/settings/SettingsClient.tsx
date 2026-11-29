@@ -78,6 +78,15 @@ export function SettingsClient({ user, programmes }: { user: U; programmes: { co
   const { toast } = useToast();
   const { theme, setTheme } = useTheme();
   const [p, setP] = useState(user);
+  const [progQuery, setProgQuery] = useState("");
+  const progMatches = (() => {
+    const q = progQuery.trim().toLowerCase();
+    if (!q) return programmes;
+    const hits = programmes.filter((x) => x.name.toLowerCase().includes(q) || x.code.toLowerCase().includes(q));
+    // Never hide the programme that's currently chosen
+    const cur = programmes.find((x) => x.code === p.programmeCode);
+    return cur && !hits.includes(cur) ? [cur, ...hits] : hits;
+  })();
   const [saving, setSaving] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [activeSection, setActiveSection] = useState("profile");
@@ -240,9 +249,17 @@ export function SettingsClient({ user, programmes }: { user: U; programmes: { co
           <div className="grid gap-4 sm:grid-cols-[1fr_160px]">
             <div>
               <Label htmlFor="s-prog">Programme</Label>
-              <Select id="s-prog" value={p.programmeCode} onChange={(e) => setP({ ...p, programmeCode: e.target.value })} className="mt-1.5">
-                <option value="">Not set</option>
-                {programmes.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
+              <Input
+                type="search"
+                value={progQuery}
+                onChange={(e) => setProgQuery(e.target.value)}
+                placeholder={`Filter ${programmes.length} programmes — name or code`}
+                aria-label="Filter programmes"
+                className="mt-1.5"
+              />
+              <Select id="s-prog" value={p.programmeCode} onChange={(e) => setP({ ...p, programmeCode: e.target.value })} className="mt-2">
+                <option value="">{progMatches.length === 0 ? "No programme matches — clear the filter" : "Not set"}</option>
+                {progMatches.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.code})</option>)}
               </Select>
             </div>
             <div>

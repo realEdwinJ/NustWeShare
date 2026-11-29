@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Check, HardDriveDownload, ShieldCheck, Trash2 } from "lucide-react";
+import { Bot, Check, HardDriveDownload, Pencil, ShieldCheck, Trash2 } from "lucide-react";
+import { EditPaperDialog } from "@/components/papers/EditPaperDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,7 +11,10 @@ import { useToast } from "@/components/ui/toast";
 import { assessmentLabel, timeAgo } from "@/lib/papers/format";
 
 type Backup = { fileId: string; paperId: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; fileSize: number; pageCount: number | null; originalFilename: string; uploadedAt: string; uploader: string | null };
-type Row = { paperId: string; status: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; reportCount: number; reasons: string[]; lastReportAt: string };
+type Row = { paperId: string; status: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; reportCount: number; reasons: string[]; lastReportAt: string; notes: Array<{ reason: string; details: string; at: string; system: boolean }> | null };
+
+// System conflict notes end with "(paper <uuid>)" — link that paper so the two can be compared
+const PAPER_REF = /\(paper ([0-9a-f-]{36})\)/i;
 
 export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden: number; checkedAt: string; by?: string } | null }) {
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -30,8 +34,10 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
     setBackups(null);
   }
   const { toast } = useToast();
+  const [editing, setEditing] = useState<Row | null>(null);
+  const loadReports = () => fetch("/api/admin/reports").then((r) => r.json()).then((j: any) => setRows(j.data ?? [])).catch(() => setRows([]));
   useEffect(() => {
-    fetch("/api/admin/reports").then((r) => r.json()).then((j: any) => setRows(j.data ?? [])).catch(() => setRows([]));
+    loadReports();
   }, []);
 
   async function act(id: string, action: "dismiss" | "remove") {
@@ -116,9 +122,32 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
                     {r.reasons.map((x) => <Badge key={x} variant="outline">{x.replace(/_/g, " ")}</Badge>)}
                     <span className="text-xs text-muted-foreground">last {timeAgo(r.lastReportAt)}</span>
                   </div>
+                  {r.notes && r.notes.length > 0 && (
+                    <ul className="mt-2 space-y-1.5">
+                      {r.notes.slice(0, 5).map((n, i) => {
+                        const ref = n.details.match(PAPER_REF)?.[1];
+                        const text = ref ? n.details.replace(PAPER_REF, "").replace(/\s+\./g, ".").trim() : n.details;
+                        return (
+                          <li key={i} className="rounded-lg bg-muted/60 px-2.5 py-1.5 text-sm">
+                            <span className="mr-1.5 inline-flex items-center gap-1 text-xs font-medium text-muted-foreground">
+                              {n.system ? <><Bot className="size-3.5" /> Upload check</> : n.reason.replace(/_/g, " ")} ·
+                            </span>
+                            <span className="break-words">{text}</span>
+                            {ref && (
+                              <Link href={`/papers/${ref}`} target="_blank" className="ml-1.5 whitespace-nowrap text-xs font-medium text-info underline underline-offset-2">
+                                Open matching paper
+                              </Link>
+                            )}
+                          </li>
+                        );
+                      })}
+                      {r.notes.length > 5 && <li className="text-xs text-muted-foreground">+{r.notes.length - 5} more notes</li>}
+                    </ul>
+                  )}
                 </div>
                 {r.status !== "deleted" && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button size="sm" variant="outline" onClick={() => setEditing(r)}><Pencil /> Fix details</Button>
                     <Button size="sm" variant="outline" onClick={() => act(r.paperId, "dismiss")}><Check /> Keep</Button>
                     <Button size="sm" variant="destructive" onClick={() => act(r.paperId, "remove")}><Trash2 /> Remove</Button>
                   </div>
@@ -128,6 +157,19 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
           </ul>
         )}
       </div>
+      {editing && (
+        <EditPaperDialog
+          key={editing.paperId}
+          paper={{ id: editing.paperId, moduleCode: editing.moduleCode, academicYear: editing.academicYear, semester: editing.semester, assessmentType: editing.assessmentType, assessmentNumber: editing.assessmentNumber }}
+          open
+          hideTrigger
+          onOpenChange={(v) => !v && setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            loadReports();
+          }}
+        />
+      )}
     </section>
   );
 }

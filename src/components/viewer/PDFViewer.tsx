@@ -272,9 +272,29 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
     return () => document.removeEventListener("fullscreenchange", onFs);
   }, []);
   function toggleFullscreen() {
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
-    else rootRef.current?.requestFullscreen?.().catch(() => setFullscreen((v) => !v));
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+      return;
+    }
+    // iPhone Safari has no element fullscreen API: fall back to a CSS overlay that fills the screen
+    const el = rootRef.current;
+    if (!fullscreen && el && typeof el.requestFullscreen === "function") el.requestFullscreen().catch(() => setFullscreen(true));
+    else setFullscreen((v) => !v);
   }
+  // Escape leaves the CSS fallback (native fullscreen handles Escape itself); stop the page behind from scrolling
+  useEffect(() => {
+    if (!fullscreen || document.fullscreenElement) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setFullscreen(false);
+    };
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [fullscreen]);
 
   // ── Find in document ─────────────────────────────────────────
   async function pageText(n: number): Promise<string[]> {
@@ -388,6 +408,11 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+      // Shortcuts only act on the reader: focus inside it, or nothing focused on the page (WCAG 2.1.4).
+      // Single-letter keys need focus inside the reader so they never hijack typing or assistive tech.
+      const inReader = !!rootRef.current?.contains(t);
+      const onPage = inReader || t === document.body || t === document.documentElement;
+      if (!onPage) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
         setFindOpen(true);
@@ -396,6 +421,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector("dialog[open]")) return;
+      if (/^[a-z0-9+=-]$/i.test(e.key) && !inReader) return;
       switch (e.key) {
         case "ArrowRight":
         case "n":
@@ -430,16 +456,12 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
           toggleFullscreen();
           break;
         case "Home":
-          if (t === document.body || rootRef.current?.contains(t)) {
-            e.preventDefault();
-            goTo(1);
-          }
+          e.preventDefault();
+          goTo(1);
           break;
         case "End":
-          if (t === document.body || rootRef.current?.contains(t)) {
-            e.preventDefault();
-            goTo(numPages);
-          }
+          e.preventDefault();
+          goTo(numPages);
           break;
       }
     };
@@ -480,7 +502,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
       aria-label={title ? `Document reader: ${title}` : "Document reader"}
     >
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-1 border-b bg-surface/95 px-2 py-1.5 backdrop-blur sm:gap-1.5 sm:px-3" role="toolbar" aria-label="Reader controls">
+      <div className="flex flex-wrap items-center gap-1 border-b bg-surface/95 px-2 py-1.5 backdrop-blur max-[379px]:gap-0 max-[379px]:px-1 sm:gap-1.5 sm:px-3" role="toolbar" aria-label="Reader controls">
         <Button variant="ghost" size="icon-sm" onClick={() => setSidebar((v) => !v)} aria-pressed={sidebar} aria-label="Toggle page thumbnails" disabled={status !== "ready"}>
           <PanelLeft />
         </Button>
@@ -506,7 +528,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
               className="h-8 w-11 rounded-lg border bg-background text-center text-sm outline-none focus:border-ring"
               disabled={status !== "ready"}
             />
-            <span className="text-muted-foreground">/ {numPages || "–"}</span>
+            <span className="text-muted-foreground max-[379px]:text-xs">/ {numPages || "–"}</span>
           </form>
           <Button variant="ghost" size="icon-sm" onClick={() => goTo(page + 1)} disabled={page >= numPages || status !== "ready"} aria-label="Next page">
             <ChevronRight />
@@ -515,8 +537,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
 
         <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
 
-        {/* Very narrow phones: pinch-zoom instead, so the toolbar stays on one row */}
-        <div className="flex items-center gap-0.5 max-[379px]:hidden">
+        <div className="flex items-center gap-0.5">
           <Button variant="ghost" size="icon-sm" onClick={() => zoomBy(-1)} aria-label="Zoom out" disabled={status !== "ready"}>
             <Minus />
           </Button>
@@ -687,7 +708,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
               }}
             />
           )}
-          <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-auto overscroll-contain outline-none" tabIndex={0} aria-label="Pages">
+          <div ref={scrollRef} className="relative min-w-0 flex-1 overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring" tabIndex={0} aria-label="Pages">
             <div className="mx-auto flex w-max min-w-full flex-col items-center" style={{ paddingTop: GAP, paddingBottom: GAP * 2, gap: GAP }}>
               {sizes.map((s, i) => {
                 const r = rotated(s);

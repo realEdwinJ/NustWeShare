@@ -26,13 +26,13 @@
   --brand: #f2a516;
   --brand-foreground: #2a1a00;
   --brand-soft: #fff4dc;
-  --info: #2f6bff;
+  --info: #1f5bea;
   --info-soft: #e8efff;
-  --success: #0f9d63;
+  --success: #0a7a4c;
   --success-soft: #e4f7ee;
-  --warning: #b86e00;
+  --warning: #9a5b00;
   --warning-soft: #fff3dd;
-  --destructive: #dc2f45;
+  --destructive: #c8283e;
   --destructive-soft: #fdecee;
   --destructive-foreground: #ffffff;
   --shadow-color: 220 40% 20%;
@@ -168,10 +168,12 @@ body {
   font-feature-settings: "cv11", "ss01";
 }
 
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-  border-radius: 6px;
+/* In the base layer so utilities (outline-none, focus-visible:ring-*) can override it per component */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 ::selection {

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BookOpen, CheckSquare, Download, Eye, FileArchive, FileText, LayoutList, Rows3, Square, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -48,6 +48,21 @@ export function ModulePapers({ moduleCode, moduleName, papers, savedIds = [], in
   const [view, setView] = useState<"grouped" | "table">("grouped");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const zip = useZipDownload();
+
+  // Keep filters in the URL so Back from a paper (and shared links) return to the same filtered list
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) {
+      firstRun.current = false;
+      return;
+    }
+    const u = new URL(window.location.href);
+    for (const [k, v] of [["year", year], ["type", type], ["sem", sem]] as const) {
+      if (v === "all") u.searchParams.delete(k);
+      else u.searchParams.set(k, v);
+    }
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+  }, [year, type, sem]);
 
   const years = useMemo(() => [...new Set(papers.map((p) => p.academicYear))].sort((a, b) => b - a), [papers]);
   const types = useMemo(() => [...new Set(papers.map((p) => p.assessmentType))], [papers]);
@@ -264,10 +279,10 @@ export function ModulePapers({ moduleCode, moduleName, papers, savedIds = [], in
       {/* Sticky bulk bar */}
       {selected.size > 0 && (
         <div className="fixed inset-x-0 bottom-4 z-30 flex justify-center px-4 animate-slide-up">
-          <div className="flex w-full max-w-xl items-center gap-2 rounded-2xl border bg-card p-2 pl-4 shadow-[var(--shadow-pop)]">
-            <span className="text-sm font-medium">
+          <div className="flex w-full max-w-xl items-center gap-2 rounded-2xl border bg-card p-2 pl-4 shadow-[var(--shadow-pop)] max-[379px]:pl-3">
+            <span className="whitespace-nowrap text-sm font-medium">
               {selected.size} selected
-              <span className="ml-1.5 font-normal text-muted-foreground">
+              <span className="ml-1.5 font-normal text-muted-foreground max-[379px]:hidden">
                 · {formatBytes(papers.filter((p) => selected.has(p.id)).reduce((s, p) => s + (p.fileSize ?? 0), 0))}
               </span>
             </span>

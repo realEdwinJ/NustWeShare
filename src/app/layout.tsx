@@ -60,9 +60,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       }
     : null;
   const serverTheme = (user?.preferences?.theme as ThemePref | undefined) ?? undefined;
+  const prefReduce = (user?.preferences as any)?.reduceMotion;
+  const serverReduceMotion = typeof prefReduce === "boolean" ? prefReduce : undefined;
 
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased${serverReduceMotion ? " reduce-motion" : ""}`} suppressHydrationWarning>
       <body className="flex min-h-full flex-col bg-background text-foreground" suppressHydrationWarning>
         {/* Runs before first paint: applies the saved theme so there's no light/dark flash */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} suppressHydrationWarning />
@@ -72,7 +74,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         >
           Skip to content
         </a>
-        <ThemeProvider serverTheme={serverTheme}>
+        <ThemeProvider serverTheme={serverTheme} serverReduceMotion={serverReduceMotion}>
           <SessionProvider user={sessionUser}>
             <ToastProvider>
               <NavProgress />

@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   const ip = getClientIp(req);
-  const rl = await rateLimitShared({ key: `register:${hashIp(ip).slice(0, 16)}`, limit: 5, windowMs: 60 * 60 * 1000 });
+  const rl = await rateLimitShared({ key: `register:${hashIp(ip).slice(0, 16)}`, limit: 60, windowMs: 60 * 60 * 1000 }); // campus networks share IPs
   if (!rl.allowed) return jsonError("RATE_LIMITED", "Too many sign-ups from this network. Try again later.", 429);
 
   const body = await readJson(req);

@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { users } from "@/db/schema/users";
 import { verifyPin, normalizeUsername } from "@/lib/auth/hash";
 import { createSessionToken, sessionCookieOptions, SESSION_COOKIE } from "@/lib/auth/session";
-import { rateLimitShared, limits } from "@/lib/security/rateLimit";
+import { rateLimitShared, peekRateLimit } from "@/lib/security/rateLimit";
 import { hashIp } from "@/lib/security/sanitize";
 import { getClientIp, jsonError, readJson } from "@/lib/http";
 import { KNOWN_DEVICE_COOKIE, addKnownDevice, isKnownDevice, knownDeviceCookieOptions } from "@/lib/auth/knownDevice";
@@ -18,8 +18,12 @@ function lockMessage(until: Date) {
 
 export async function POST(req: NextRequest) {
   const ipHash = hashIp(getClientIp(req)).slice(0, 16);
-  const rl = await rateLimitShared({ key: `login:${ipHash}`, limit: limits.login.limit * 2, windowMs: limits.login.windowMs });
-  if (!rl.allowed) return jsonError("RATE_LIMITED", "Too many login attempts from this network. Try again soon.", 429);
+  // A whole campus can share one IP, so successful sign-ins only hit a generous abuse cap; the tight limit
+  // counts FAILED attempts from the network (plus the per-account lockout below).
+  const rl = await rateLimitShared({ key: `login:${ipHash}`, limit: 400, windowMs: 15 * 60 * 1000 });
+  const failOk = await peekRateLimit(`loginfail:${ipHash}`, 60);
+  if (!rl.allowed || !failOk) return jsonError("RATE_LIMITED", "Too many failed sign-ins from this network. Try again in a few minutes.", 429);
+  const noteFailure = () => rateLimitShared({ key: `loginfail:${ipHash}`, limit: 60, windowMs: 15 * 60 * 1000 }).catch(() => null);
 
   const body = await readJson(req);
   if (!body) return jsonError("INVALID_REQUEST", "Invalid request.");
@@ -33,6 +37,7 @@ export async function POST(req: NextRequest) {
     if (rows.length === 0) {
       // Spend similar time as a real check to avoid username enumeration by timing
       await verifyPin(pin, "$2b$10$m9T4wvitKFDwe3gz0SlGBeIibXu04CGTXcmiwyjz8POmUt9Z6aWKS").catch(() => false);
+      await noteFailure();
       return jsonError("INVALID_CREDENTIALS", "Invalid username or PIN.", 401);
     }
     const user = rows[0];
@@ -62,6 +67,7 @@ export async function POST(req: NextRequest) {
 
     const ok = await verifyPin(pin, user.pinHash);
     if (!ok) {
+      await noteFailure();
       const after = await rateLimitShared({ key: netKey, limit: 5, windowMs: 15 * 60 * 1000 });
       await db.update(users).set({ failedAttempts: sql`${users.failedAttempts} + 1` }).where(eq(users.id, user.id));
       if (!after.allowed || after.remaining === 0) return jsonError("PIN_LOCKED", lockMessage(new Date(after.resetAt)), 429);

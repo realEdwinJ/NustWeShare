@@ -37,12 +37,28 @@ if (typeof setInterval !== "undefined") {
   }, 5 * 60 * 1000).unref?.();
 }
 
+// Campus networks put thousands of students behind a handful of public IPs, so per-IP limits are generous
+// abuse caps; the tight limits are keyed on the account (signed-in) or on failures only (login).
 export const limits = {
-  upload: { limit: 10, windowMs: 60 * 60 * 1000 }, // 10/hour per IP (Spec 52)
+  upload: { limit: 150, windowMs: 60 * 60 * 1000 }, // files/hour per network (guests share it)
+  uploadUser: { limit: 60, windowMs: 60 * 60 * 1000 }, // files/hour per signed-in account
   search: { limit: 60, windowMs: 60 * 1000 },
   report: { limit: 5, windowMs: 60 * 1000 },
   login: { limit: 5, windowMs: 15 * 60 * 1000 },
 } as const;
+
+/** Read a shared counter without incrementing it (fails open). */
+export async function peekRateLimit(key: string, limit: number): Promise<boolean> {
+  try {
+    const { getDb } = await import("@/lib/db");
+    const { sql } = await import("drizzle-orm");
+    const res = await getDb().execute(sql`SELECT count FROM rate_limits WHERE key = ${key.slice(0, 160)} AND reset_at > now()`);
+    const row = (res.rows as any[])[0];
+    return !row || Number(row.count) < limit;
+  } catch {
+    return true;
+  }
+}
 
 /**
  * Shared rate limit backed by Postgres (works across Workers isolates/regions).

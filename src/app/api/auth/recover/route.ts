@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
 // The code is consumed and a fresh one is issued; every other session is signed out.
 export async function POST(req: NextRequest) {
   const ipHash = hashIp(getClientIp(req)).slice(0, 16);
-  const rl = await rateLimitShared({ key: `recover:${ipHash}`, limit: 8, windowMs: 60 * 60 * 1000 });
+  const rl = await rateLimitShared({ key: `recover:${ipHash}`, limit: 40, windowMs: 60 * 60 * 1000 }); // per-account limit below is the real guard
   if (!rl.allowed) return jsonError("RATE_LIMITED", "Too many attempts. Try again later.", 429);
   const body = await readJson(req);
   const username = String(body?.username ?? "").trim();
