@@ -4,7 +4,7 @@ import { getDb } from "@/lib/db";
 import { papers } from "@/db/schema/papers";
 import { isUuid, jsonError } from "@/lib/http";
 import { rateLimitShared } from "@/lib/security/rateLimit";
-import { setViewerCookie, viewerKey } from "@/lib/viewerKey";
+import { setViewerCookie, shouldCount } from "@/lib/viewerKey";
 
 export const dynamic = "force-dynamic";
 
@@ -14,11 +14,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const { id } = await params;
   if (!isUuid(id)) return jsonError("NOT_FOUND", "Paper not found.", 404);
   try {
-    const who = await viewerKey(req);
-    const first = await rateLimitShared({ key: `view:${who.key}:${id}`, limit: 1, windowMs: 60 * 60 * 1000 });
-    if (!first.allowed) return setViewerCookie(NextResponse.json({ ok: true, deduped: true }), who.newCookie);
+    const c = await shouldCount(req, "view", id);
+    if (!c.count) return setViewerCookie(NextResponse.json({ ok: true, deduped: true }), c.cookie);
     await getDb().update(papers).set({ views: sql`${papers.views} + 1` }).where(and(eq(papers.id, id), eq(papers.status, "active")));
-    return setViewerCookie(NextResponse.json({ ok: true, deduped: false }), who.newCookie);
+    return setViewerCookie(NextResponse.json({ ok: true, deduped: false }), c.cookie);
   } catch (e) {
     console.error("[api/papers/[id]/view]", e);
     return jsonError("DB_ERROR", "Could not track view.", 500);

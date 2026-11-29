@@ -20,8 +20,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const ip = getClientIp(req);
   const ipHash = hashIp(ip);
 
-  const rl = await rateLimitShared({ key: `report:${ipHash.slice(0, 16)}`, limit: limits.report.limit, windowMs: limits.report.windowMs });
-  if (!rl.allowed) {
+  // Signed-in students are limited per account (a whole campus shares one network); guests per network
+  const reporter = await getUserFromRequest(req);
+  const rl = reporter
+    ? await rateLimitShared({ key: `report:u:${reporter.id}`, limit: limits.report.limit, windowMs: limits.report.windowMs })
+    : await rateLimitShared({ key: `report:${ipHash.slice(0, 16)}`, limit: limits.report.limit, windowMs: limits.report.windowMs });
+  const daily = reporter ? await rateLimitShared({ key: `report-day:u:${reporter.id}`, limit: 30, windowMs: 24 * 60 * 60 * 1000 }) : { allowed: true };
+  if (!rl.allowed || !daily.allowed) {
     return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Too many reports. Try again soon." } }, { status: 429 });
   }
 
@@ -39,7 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid report reason." } }, { status: 400 });
   }
 
-  const reporterId: string | null = (await getUserFromRequest(req))?.id ?? null;
+  const reporterId: string | null = reporter?.id ?? null;
 
   try {
     const db = getDb();
@@ -75,15 +80,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     logger.reportActivity({ paperId: id, reason, reporterId: reporterId ? reporterId.slice(0, 8) : "ghost" });
 
-    // Count people's reports (system notes from the upload check don't count towards hiding)
-    const cntRes = await db
-      .select({ c: sql<number>`count(*)`.mapWith(Number) })
-      .from(reports)
-      .where(and(eq(reports.paperId, id), sql`coalesce(${reports.reporterIpHash}, '') NOT LIKE 'system:%'`));
-    const reportCount = Number(cntRes[0]?.c ?? 0);
+    // Count people's reports (system notes from the upload check don't count). Only "trusted" reports can hide a
+    // paper: guests, or accounts at least a day old — and they must come from at least 3 different networks, so
+    // one person with a handful of fresh accounts can't take papers down.
+    const cnt = await db.execute(sql`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE r.reporter_id IS NULL OR u.created_at < now() - interval '24 hours')::int AS trusted,
+             count(DISTINCT r.reporter_ip_hash) FILTER (WHERE r.reporter_id IS NULL OR u.created_at < now() - interval '24 hours')::int AS nets
+      FROM reports r LEFT JOIN users u ON u.id = r.reporter_id
+      WHERE r.paper_id = ${id} AND coalesce(r.reporter_ip_hash, '') NOT LIKE 'system:%'`);
+    const c0 = (cnt.rows as any[])[0] ?? {};
+    const reportCount = Number(c0.total ?? 0);
+    const shouldHide = Number(c0.trusted ?? 0) >= 5 && Number(c0.nets ?? 0) >= 3;
 
-    // 5 reports hide the paper (file kept) until a moderator restores or removes it — reports alone never delete
-    if (reportCount >= 5 && (await hideForReview(id))) {
+    // Site-wide brake: at most 10 automatic hides an hour; beyond that reports wait for a moderator
+    const brake = shouldHide ? await rateLimitShared({ key: "autohide:site", limit: 10, windowMs: 60 * 60 * 1000 }) : { allowed: false };
+    if (shouldHide && !brake.allowed) logger.warn("autohide_brake_engaged", { paperId: id });
+
+    // Hiding keeps the file until a moderator restores or removes it — reports alone never delete
+    if (shouldHide && brake.allowed && (await hideForReview(id))) {
       logger.info("paper_hidden_5_reports", { paperId: id, reportCount });
       return NextResponse.json({ ok: true, hidden: true, reportCount, message: "Thanks — enough students reported this paper that it's hidden until a moderator checks it." });
     }

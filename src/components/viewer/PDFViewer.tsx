@@ -400,6 +400,8 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
     matchRef.current = null;
     setMatches([]);
     rendered.current.forEach((_, n) => applyHighlights(n));
+    // Keep keyboard users in the reader so shortcuts keep working
+    scrollRef.current?.focus({ preventScroll: true });
   }
 
   // ── Keyboard shortcuts ───────────────────────────────────────
@@ -408,8 +410,8 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
       const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
-      // Shortcuts only act on the reader: focus inside it, or nothing focused on the page (WCAG 2.1.4).
-      // Single-letter keys need focus inside the reader so they never hijack typing or assistive tech.
+      // Shortcuts only act on the reader: focus inside it, or nothing in particular focused (body/main) — the
+      // reader is the page's main content then. Focus on any other control (links, fields, menus) disables them.
       const inReader = !!rootRef.current?.contains(t);
       const onPage = inReader || t === document.body || t === document.documentElement || t?.id === "main-content";
       if (!onPage) return;
@@ -421,7 +423,6 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
       }
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector("dialog[open]")) return;
-      if (/^[a-z0-9+=-]$/i.test(e.key) && !inReader) return;
       switch (e.key) {
         case "ArrowRight":
         case "n":
@@ -525,7 +526,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
               onBlur={() => setPageInput(String(page))}
               inputMode="numeric"
               aria-label="Page number"
-              className="h-8 w-11 rounded-lg border bg-background text-center text-sm outline-none focus:border-ring"
+              className="h-8 w-11 rounded-lg border bg-background text-center text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/45"
               disabled={status !== "ready"}
             />
             <span className="text-muted-foreground max-[379px]:text-xs">/ {numPages || "–"}</span>
@@ -548,7 +549,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
               const v = e.target.value;
               setZoom(v === "fit-width" || v === "fit-page" ? v : parseFloat(v));
             }}
-            className="hidden h-8 rounded-lg border bg-background px-2 text-sm outline-none focus:border-ring sm:block"
+            className="hidden h-8 rounded-lg border bg-background px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/45 sm:block"
             aria-label="Zoom level"
             disabled={status !== "ready"}
           >
@@ -632,7 +633,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
                   }
                 }}
                 placeholder="Find in document…"
-                className="h-8 w-full rounded-lg border bg-background pl-8 pr-20 text-sm outline-none focus:border-ring"
+                className="h-8 w-full rounded-lg border bg-background pl-8 pr-20 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/45"
                 aria-label="Find in document"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs tabular-nums text-muted-foreground" aria-live="polite">

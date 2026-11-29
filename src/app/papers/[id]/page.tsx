@@ -16,6 +16,7 @@ import { assessmentLabel, compactNumber, downloadFilename, formatBytes } from "@
 import { RelTime } from "@/components/ui/rel-time";
 import { getCurrentUser } from "@/lib/auth/current";
 import { isUuid } from "@/lib/http";
+import { HiddenPaperBanner } from "@/components/papers/HiddenPaperBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     return {
       title: `${d.module.code} ${label} ${d.paper.academicYear} — ${d.module.name}`,
       description: `Read or download the ${d.paper.academicYear} semester ${d.paper.semester} ${label.toLowerCase()} for ${d.module.code} ${d.module.name}. Free NUST past paper on NustWeShare.`,
-      robots: d.paper.status === "deleted" ? { index: false } : undefined,
+      robots: d.paper.status !== "active" ? { index: false, follow: true } : undefined,
     };
   } catch {
     return { title: "Past paper" };
@@ -49,6 +50,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
         <EmptyState
           icon={<FileText />}
           title="This paper is no longer available"
+          headingLevel={1}
           description="It was removed by the uploader, a moderator, or after several community reports."
         >
           <Link href={`/modules/${mod.code.toLowerCase()}`} className={buttonVariants()}>
@@ -60,12 +62,30 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
   }
 
   const uploadHref = `/upload?module=${mod.code}&year=${paper.academicYear}&type=${paper.assessmentType}`;
-  if (paper.status !== "active") {
+  const viewer = await getCurrentUser();
+  // Moderators can open a hidden paper to judge it; everyone else gets an explanation
+  const moderatorPreview = paper.status === "pending" && viewer?.role === "admin" && !!d.canonical;
+  if (paper.status !== "active" && !moderatorPreview && paper.deletionReason === "reports_review") {
+    return (
+      <Container className="py-16">
+        <EmptyState
+          icon={<FileText />}
+          headingLevel={1}
+          title="Hidden while moderators check it"
+          description={`Several students reported ${mod.code} ${assessmentLabel(paper.assessmentType, paper.assessmentNumber)} ${paper.academicYear}, so it's hidden until a moderator reviews it. It'll be back soon if the reports turn out to be wrong.`}
+        >
+          <Link href={`/modules/${mod.code.toLowerCase()}`} className={buttonVariants()}>Other {mod.code} papers</Link>
+        </EmptyState>
+      </Container>
+    );
+  }
+  if (paper.status !== "active" && !moderatorPreview) {
     return (
       <Container className="py-16">
         <EmptyState
           icon={<FileText />}
           title="This paper's file is missing"
+          headingLevel={1}
           description={`We lost the file for ${mod.code} ${assessmentLabel(paper.assessmentType, paper.assessmentNumber)} ${paper.academicYear}, so it's hidden for now. If you have a copy, re-uploading restores it for everyone.`}
         >
           <Link href={uploadHref} className={buttonVariants({ variant: "brand" })}>Upload a replacement</Link>
@@ -75,7 +95,8 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
     );
   }
 
-  const [user, siblings] = await Promise.all([getCurrentUser(), listModulePapers(mod.id)]);
+  const user = viewer;
+  const siblings = await listModulePapers(mod.id);
   const idx = siblings.findIndex((s) => s.id === paper.id);
   const newer = idx > 0 ? siblings[idx - 1] : null;
   const older = idx >= 0 && idx < siblings.length - 1 ? siblings[idx + 1] : null;
@@ -99,7 +120,11 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
   return (
     <Container className="py-6 sm:py-8">
-      <ViewTracker paperId={paper.id} moduleCode={mod.code} label={`${label} ${paper.academicYear}`} />
+      {moderatorPreview ? (
+        <HiddenPaperBanner paperId={paper.id} reason={paper.deletionReason} />
+      ) : (
+        <ViewTracker paperId={paper.id} moduleCode={mod.code} label={`${label} ${paper.academicYear}`} />
+      )}
       <Breadcrumbs items={[{ href: "/browse", label: "Browse" }, { href: `/modules/${mod.code.toLowerCase()}`, label: mod.code }, { label: `${label} ${paper.academicYear}` }]} />
 
       <div className="mt-4 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">

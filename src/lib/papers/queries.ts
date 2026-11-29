@@ -134,6 +134,7 @@ export async function listUserUploads(userId: string, opts: { includeHidden: boo
     .select({
       ...paperSelect,
       status: papers.status,
+      statusReason: papers.deletionReason,
       originalFilename: paperFiles.originalFilename,
       uploadedAt: paperFiles.createdAt,
       isCanonical: paperFiles.isCanonical,

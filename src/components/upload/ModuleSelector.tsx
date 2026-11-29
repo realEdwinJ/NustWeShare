@@ -101,7 +101,7 @@ export function ModuleSelector({ value, onSelect }: { value: ModuleOption | null
             } else if (e.key === "Escape") setOpen(false);
           }}
           placeholder="Type a module code or name — e.g. MCI511S"
-          className="h-12 w-full rounded-2xl border border-input bg-surface pl-11 pr-4 text-[15px] outline-none focus:border-ring focus:ring-4 focus:ring-ring/15"
+          className="h-12 w-full rounded-2xl border border-input bg-surface pl-11 pr-4 text-[15px] outline-none focus:border-ring focus:ring-4 focus:ring-ring/45"
           aria-label="Search for the module"
           role="combobox"
           aria-expanded={open}

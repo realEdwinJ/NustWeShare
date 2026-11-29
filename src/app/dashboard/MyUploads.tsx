@@ -15,7 +15,7 @@ import { RelTime } from "@/components/ui/rel-time";
 
 type Item = {
   fileId: string; paperId: string; moduleCode: string; moduleName: string; academicYear: number; semester: number;
-  assessmentType: string; assessmentNumber: number | null; views: number; downloads: number; status: string; hideUploader: boolean; uploadedAt: string; isBackup?: boolean;
+  assessmentType: string; assessmentNumber: number | null; views: number; downloads: number; status: string; statusReason?: string | null; hideUploader: boolean; uploadedAt: string; isBackup?: boolean;
 };
 
 export function MyUploads({ items }: { items: Item[] }) {
@@ -72,7 +72,14 @@ export function MyUploads({ items }: { items: Item[] }) {
                   </Link>
                 ) : (
                   <span className="flex items-center gap-2 text-muted-foreground">
-                    <span className="font-mono">{u.moduleCode}</span> {u.academicYear} <Badge variant="destructive">Removed</Badge>
+                    <span className="font-mono">{u.moduleCode}</span> {u.academicYear}{" "}
+                    {u.status === "pending" && u.statusReason === "reports_review" ? (
+                      <Badge variant="warning" title="Several students reported it; a moderator will restore it or remove it">Under review</Badge>
+                    ) : u.status === "pending" ? (
+                      <Badge variant="warning" title="The stored file went missing — re-uploading your copy restores it">File missing</Badge>
+                    ) : (
+                      <Badge variant="destructive">Removed</Badge>
+                    )}
                   </span>
                 )}
               </td>

@@ -1,4 +1,5 @@
-import { VIEWER_COOKIE, viewerKey } from "@/lib/viewerKey";
+import { getUserFromRequest } from "@/lib/auth/current";
+import { shouldCount, viewerCookieHeader } from "@/lib/viewerKey";
 import { NextRequest, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -48,7 +49,15 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const p = rows[0];
     if (!p) return notFoundResponse(req, id);
     if (p.status === "deleted") return wantsHtml(req) ? NextResponse.redirect(new URL(`/papers/${id}`, req.url), 303) : jsonError("PAPER_DELETED", "This paper is no longer available.", 410);
-    if (p.status !== "active") return missingResponse(req, id);
+    const viewer = p.status === "active" ? null : await getUserFromRequest(req).catch(() => null);
+    if (p.status !== "active" && viewer?.role !== "admin") {
+      // Hidden by reports vs. lost file need different explanations
+      const r = await db.select({ reason: papers.deletionReason }).from(papers).where(eq(papers.id, id)).limit(1);
+      if (r[0]?.reason === "reports_review") {
+        return wantsHtml(req) ? NextResponse.redirect(new URL(`/papers/${id}`, req.url), 303) : jsonError("UNDER_REVIEW", "This paper is hidden while moderators check reports about it.", 404);
+      }
+      return missingResponse(req, id);
+    }
     const file = await getCanonicalFile(id);
     if (!file) return missingResponse(req, id);
 
@@ -64,10 +73,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // Count only real, successful downloads; repeats by the same person/device within an hour count once.
     // De-duplicated server-side (no per-paper cookies piling up in the browser).
     if (!isContinuation && (res.status === 200 || res.status === 206)) {
-      const who = await viewerKey(req);
-      const first = await rateLimitShared({ key: `dl:${who.key}:${id}`, limit: 1, windowMs: 60 * 60 * 1000 });
-      if (who.newCookie) res.headers.append("Set-Cookie", `${VIEWER_COOKIE}=${who.newCookie}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
-      if (first.allowed) await db.update(papers).set({ downloads: sql`${papers.downloads} + 1` }).where(eq(papers.id, id));
+      const c = await shouldCount(req, "dl", id);
+      if (c.cookie) res.headers.append("Set-Cookie", viewerCookieHeader(c.cookie));
+      if (c.count) await db.update(papers).set({ downloads: sql`${papers.downloads} + 1` }).where(eq(papers.id, id));
     }
     return res;
   } catch (e) {

@@ -1,3 +1,4 @@
+import { getUserFromRequest } from "@/lib/auth/current";
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -26,10 +27,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     const p = rows[0];
     if (!p) return new NextResponse("Not found", { status: 404 });
     if (p.status === "deleted") return new NextResponse("Gone", { status: 410 });
-    if (p.status !== "active") return new NextResponse("Not found", { status: 404 });
+    if (p.status !== "active") {
+      // Moderators can preview a hidden paper while deciding on it
+      const viewer = await getUserFromRequest(req).catch(() => null);
+      if (viewer?.role !== "admin") return new NextResponse("Not found", { status: 404 });
+    }
     const file = await getCanonicalFile(id);
     if (!file) return new NextResponse("Not found", { status: 404 });
-    const res = await serveStoredFile(req, file.r2ObjectKey, { disposition: "inline", filename: downloadFilename(p), cacheControl: "public, max-age=3600" });
+    const res = await serveStoredFile(req, file.r2ObjectKey, { disposition: "inline", filename: downloadFilename(p), cacheControl: p.status === "active" ? "public, max-age=3600" : "private, no-store" });
     if (res.status === 404) await handleMissingFile(id).catch(() => {});
     return res;
   } catch (e) {

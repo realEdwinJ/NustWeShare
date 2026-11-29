@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Bot, Check, HardDriveDownload, Pencil, ShieldCheck, Trash2 } from "lucide-react";
 import { EditPaperDialog } from "@/components/papers/EditPaperDialog";
+import { useConfirm } from "@/components/ui/confirm";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,12 +29,14 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
     fetch("/api/admin/backups").then((r) => r.json()).then((j: any) => setBackups(j.data ?? [])).catch(() => setBackups([]));
   }, [filter, backups]);
   async function actBackup(id: string, action: "promote" | "delete") {
+    if (action === "delete" && !(await confirm({ title: "Delete this backup copy?", description: "The file is deleted from storage. This can't be undone.", confirmLabel: "Delete backup", destructive: true }))) return;
     const r = await fetch(`/api/admin/backups/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
     if (!r.ok) return toast({ tone: "error", title: "Action failed" });
     toast({ tone: "success", title: action === "promote" ? "Backup is now the main file" : "Backup deleted" });
     setBackups(null);
   }
   const { toast } = useToast();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [editing, setEditing] = useState<Row | null>(null);
   const loadReports = () => fetch("/api/admin/reports").then((r) => r.json()).then((j: any) => setRows(j.data ?? [])).catch(() => setRows([]));
   useEffect(() => {
@@ -41,12 +44,17 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
   }, []);
 
   async function act(id: string, action: "dismiss" | "remove") {
+    const row = rows?.find((x) => x.paperId === id);
+    if (action === "remove") {
+      const name = row ? `${row.moduleCode} ${assessmentLabel(row.assessmentType, row.assessmentNumber)} ${row.academicYear} S${row.semester}` : "this paper";
+      if (!(await confirm({ title: `Remove ${name}?`, description: "Its file is deleted from storage and students can't get it back. This can't be undone.", confirmLabel: "Remove paper", destructive: true }))) return;
+    }
     const r = await fetch(`/api/admin/papers/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as any;
       return toast({ tone: "error", title: "Action failed", description: j?.error?.message });
     }
-    const wasHidden = rows?.find((x) => x.paperId === id)?.status === "pending";
+    const wasHidden = row?.status === "pending" && row.hiddenReason === "reports_review";
     toast({ tone: "success", title: action === "dismiss" ? (wasHidden ? "Paper restored" : "Reports dismissed") : "Paper removed" });
     setRows((rs) => (action === "dismiss" ? rs?.filter((x) => x.paperId !== id) ?? null : rs?.map((x) => (x.paperId === id ? { ...x, status: "deleted" } : x)) ?? null));
   }
@@ -153,7 +161,7 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
                 {r.status !== "deleted" && (
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => setEditing(r)}><Pencil /> Fix details</Button>
-                    <Button size="sm" variant="outline" onClick={() => act(r.paperId, "dismiss")}><Check /> {r.status === "pending" ? "Restore" : "Keep"}</Button>
+                    <Button size="sm" variant="outline" onClick={() => act(r.paperId, "dismiss")}><Check /> {r.status === "pending" && r.hiddenReason === "reports_review" ? "Restore" : "Keep"}</Button>
                     <Button size="sm" variant="destructive" onClick={() => act(r.paperId, "remove")}><Trash2 /> Remove</Button>
                   </div>
                 )}
@@ -162,6 +170,7 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
           </ul>
         )}
       </div>
+      {confirmDialog}
       {editing && (
         <EditPaperDialog
           key={editing.paperId}
