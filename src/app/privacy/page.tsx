@@ -10,7 +10,7 @@ export default function PrivacyPage() {
         <ul>
           <li>Reading, searching, downloading and uploading work without an account.</li>
           <li>We store a one-way hash of your IP address with uploads, reports and requests — only to stop spam and duplicate reports. It can&apos;t be turned back into your IP.</li>
-          <li>Read and download counts are approximate and de-duplicated with short-lived cookies.</li>
+          <li>Read and download counts are approximate: repeats by the same account or device within an hour count once.</li>
           <li>Your reading history, recent searches and guest saves live only in your browser (localStorage). Clear them any time from <a href="/library">My library</a>.</li>
         </ul>
       </section>
@@ -25,7 +25,7 @@ export default function PrivacyPage() {
       </section>
       <section>
         <h2>Cookies</h2>
-        <p>One sign-in cookie (only if you log in) and short-lived counters that stop refreshes being counted as extra reads or downloads. Nothing else.</p>
+        <p>A sign-in cookie and a &ldquo;known device&rdquo; cookie (only if you log in), and one random device id that stops repeat reads and downloads being counted twice. It holds no personal information and isn&apos;t used for tracking or advertising. Nothing else.</p>
       </section>
     </ProsePage>
   );

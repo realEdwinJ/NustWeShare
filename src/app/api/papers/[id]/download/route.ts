@@ -1,3 +1,4 @@
+import { VIEWER_COOKIE, viewerKey } from "@/lib/viewerKey";
 import { NextRequest, NextResponse } from "next/server";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
@@ -60,10 +61,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       await handleMissingFile(id).catch(() => {});
       return missingResponse(req, id);
     }
-    // Count only real, successful downloads; repeats from the same network within an hour count once.
+    // Count only real, successful downloads; repeats by the same person/device within an hour count once.
     // De-duplicated server-side (no per-paper cookies piling up in the browser).
     if (!isContinuation && (res.status === 200 || res.status === 206)) {
-      const first = await rateLimitShared({ key: `dl:${hashIp(getClientIp(req)).slice(0, 16)}:${id}`, limit: 1, windowMs: 60 * 60 * 1000 });
+      const who = await viewerKey(req);
+      const first = await rateLimitShared({ key: `dl:${who.key}:${id}`, limit: 1, windowMs: 60 * 60 * 1000 });
+      if (who.newCookie) res.headers.append("Set-Cookie", `${VIEWER_COOKIE}=${who.newCookie}; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax`);
       if (first.allowed) await db.update(papers).set({ downloads: sql`${papers.downloads} + 1` }).where(eq(papers.id, id));
     }
     return res;

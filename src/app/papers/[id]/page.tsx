@@ -156,7 +156,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
       <div className="mt-8 grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle>Details</CardTitle>
+            <CardTitle as="h2">Details</CardTitle>
           </CardHeader>
           <CardContent>
             <dl className="space-y-2.5 text-sm">
@@ -194,7 +194,7 @@ export default async function PaperPage({ params }: { params: Promise<{ id: stri
 
         <Card className="lg:col-span-2">
           <CardHeader className="flex-row items-center justify-between pb-3">
-            <CardTitle>More {mod.code} papers</CardTitle>
+            <CardTitle as="h2">More {mod.code} papers</CardTitle>
             <Link href={`/modules/${mod.code.toLowerCase()}`} className="text-sm font-medium text-info hover:underline">
               View all {siblings.length}
             </Link>

@@ -49,10 +49,10 @@ export function ReportDialog({ paperId, variant = "ghost", open: openProp, onOpe
       setOpen(false);
       toast({
         tone: "success",
-        title: json.deleted ? "Paper removed" : "Report received — thank you",
-        description: json.deleted ? "Enough students flagged it, so it's been taken down." : "Moderators will review it. Five reports remove a paper automatically.",
+        title: json.hidden ? "Paper hidden for review" : "Report received — thank you",
+        description: json.hidden ? "Enough students flagged it, so it's hidden until a moderator checks it." : "Moderators will review it. Five reports hide a paper until it's checked.",
       });
-      if (json.deleted) location.reload();
+      if (json.hidden) location.reload();
     } catch {
       setError("Network error. Please try again.");
     } finally {

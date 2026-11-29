@@ -89,7 +89,7 @@ export function SearchBar({ large = false, placeholder = "Search by module code 
           if (t) go(`/search?q=${encodeURIComponent(t)}`);
         }}
         className={cn(
-          "flex items-center gap-2 rounded-2xl border bg-surface shadow-[var(--shadow-soft)] transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/15",
+          "flex items-center gap-2 rounded-2xl border bg-surface shadow-[var(--shadow-soft)] transition-[border-color,box-shadow] focus-within:border-ring focus-within:ring-4 focus-within:ring-ring/45",
           large ? "h-16 pl-5 pr-2" : "h-12 pl-4 pr-1.5"
         )}
       >

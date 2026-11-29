@@ -38,7 +38,7 @@ export default async function FacultyPage({ params }: { params: Promise<{ facult
         {schs.map((s) => (
           <Card key={s.id}>
             <CardHeader className="pb-3">
-              <CardTitle>{s.name}</CardTitle>
+              <CardTitle as="h2">{s.name}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

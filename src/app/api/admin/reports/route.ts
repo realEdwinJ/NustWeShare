@@ -17,6 +17,7 @@ export async function GET(req: NextRequest) {
     .select({
       paperId: papers.id,
       status: papers.status,
+      hiddenReason: papers.deletionReason,
       moduleCode: modules.code,
       academicYear: papers.academicYear,
       semester: papers.semester,

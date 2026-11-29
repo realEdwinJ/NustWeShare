@@ -31,6 +31,7 @@ export const reports = pgTable(
     index("idx_reports_reason").on(t.reason),
     // One report per person per paper — prevents one person generating 5 reports (Spec 34)
     uniqueIndex("uq_reports_paper_reporter").on(t.paperId, t.reporterId).where(sql`reporter_id IS NOT NULL`),
-    uniqueIndex("uq_reports_paper_ip").on(t.paperId, t.reporterIpHash).where(sql`reporter_ip_hash IS NOT NULL`),
+    // Network-level dedupe applies to guests only: signed-in students on shared campus Wi-Fi report independently
+    uniqueIndex("uq_reports_paper_ip").on(t.paperId, t.reporterIpHash).where(sql`reporter_ip_hash IS NOT NULL AND reporter_id IS NULL`),
   ]
 );

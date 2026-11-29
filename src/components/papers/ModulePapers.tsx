@@ -72,6 +72,11 @@ export function ModulePapers({ moduleCode, moduleName, papers, savedIds = [], in
 
   const years = useMemo(() => [...new Set(papers.map((p) => p.academicYear))].sort((a, b) => b - a), [papers]);
   const types = useMemo(() => [...new Set(papers.map((p) => p.assessmentType))], [papers]);
+  // A stale or hand-edited link (e.g. ?year=1900) would show "0 of N" with the pickers on "All": drop unknown values
+  useEffect(() => {
+    if (year !== "all" && !years.includes(Number(year))) setYear("all");
+    if (type !== "all" && !types.includes(type as AssessmentType)) setType("all");
+  }, [year, type, years, types]);
 
   const filtered = useMemo(
     () =>

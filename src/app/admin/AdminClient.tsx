@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/toast";
 import { assessmentLabel, timeAgo } from "@/lib/papers/format";
 
 type Backup = { fileId: string; paperId: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; fileSize: number; pageCount: number | null; originalFilename: string; uploadedAt: string; uploader: string | null };
-type Row = { paperId: string; status: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; reportCount: number; reasons: string[]; lastReportAt: string; notes: Array<{ reason: string; details: string; at: string; system: boolean }> | null };
+type Row = { paperId: string; status: string; moduleCode: string; academicYear: number; semester: number; assessmentType: string; assessmentNumber: number | null; reportCount: number; reasons: string[]; lastReportAt: string; hiddenReason: string | null; notes: Array<{ reason: string; details: string; at: string; system: boolean }> | null };
 
 // System conflict notes end with "(paper <uuid>)" — link that paper so the two can be compared
 const PAPER_REF = /\(paper ([0-9a-f-]{36})\)/i;
@@ -42,8 +42,12 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
 
   async function act(id: string, action: "dismiss" | "remove") {
     const r = await fetch(`/api/admin/papers/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
-    if (!r.ok) return toast({ tone: "error", title: "Action failed" });
-    toast({ tone: "success", title: action === "dismiss" ? "Reports dismissed" : "Paper removed" });
+    if (!r.ok) {
+      const j = (await r.json().catch(() => ({}))) as any;
+      return toast({ tone: "error", title: "Action failed", description: j?.error?.message });
+    }
+    const wasHidden = rows?.find((x) => x.paperId === id)?.status === "pending";
+    toast({ tone: "success", title: action === "dismiss" ? (wasHidden ? "Paper restored" : "Reports dismissed") : "Paper removed" });
     setRows((rs) => (action === "dismiss" ? rs?.filter((x) => x.paperId !== id) ?? null : rs?.map((x) => (x.paperId === id ? { ...x, status: "deleted" } : x)) ?? null));
   }
 
@@ -72,7 +76,7 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
           <HardDriveDownload /> Check storage integrity
         </Button>
         {(["open", "removed", "backups"] as const).map((f) => (
-          <Button key={f} size="sm" variant={filter === f ? "secondary" : "ghost"} onClick={() => setFilter(f)} className="capitalize">{f}</Button>
+          <Button key={f} size="sm" variant={filter === f ? "secondary" : "ghost"} onClick={() => setFilter(f)} aria-pressed={filter === f} className="capitalize">{f}</Button>
         ))}
       </div>
       {scanResult && <p className="mt-3 text-sm text-muted-foreground" role="status">{scanResult}</p>}
@@ -118,6 +122,7 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
                     <span className="font-mono">{r.moduleCode}</span> {assessmentLabel(r.assessmentType, r.assessmentNumber)} {r.academicYear} S{r.semester}
                   </Link>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    {r.status === "pending" && r.hiddenReason === "reports_review" && <Badge variant="destructive">Hidden until reviewed</Badge>}
                     <Badge variant={r.reportCount >= 3 ? "destructive" : "warning"}>{r.reportCount} report{r.reportCount === 1 ? "" : "s"}</Badge>
                     {r.reasons.map((x) => <Badge key={x} variant="outline">{x.replace(/_/g, " ")}</Badge>)}
                     <span className="text-xs text-muted-foreground">last {timeAgo(r.lastReportAt)}</span>
@@ -148,7 +153,7 @@ export function AdminClient({ lastScan }: { lastScan: { checked: number; hidden:
                 {r.status !== "deleted" && (
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="outline" onClick={() => setEditing(r)}><Pencil /> Fix details</Button>
-                    <Button size="sm" variant="outline" onClick={() => act(r.paperId, "dismiss")}><Check /> Keep</Button>
+                    <Button size="sm" variant="outline" onClick={() => act(r.paperId, "dismiss")}><Check /> {r.status === "pending" ? "Restore" : "Keep"}</Button>
                     <Button size="sm" variant="destructive" onClick={() => act(r.paperId, "remove")}><Trash2 /> Remove</Button>
                   </div>
                 )}

@@ -73,7 +73,7 @@ export default async function LeaderboardPage({ searchParams }: { searchParams: 
                       <span className="block text-xs text-muted-foreground">@{r.username}</span>
                     </span>
                     <span className="text-right text-sm">
-                      <span className="font-semibold tabular-nums">{r.papers}</span> <span className="text-muted-foreground">papers</span>
+                      <span className="font-semibold tabular-nums">{r.papers}</span> <span className="text-muted-foreground">{r.papers === 1 ? "paper" : "papers"}</span>
                     </span>
                   </Link>
                 </li>

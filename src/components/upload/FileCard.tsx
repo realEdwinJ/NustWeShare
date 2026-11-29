@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
-import { ASSESSMENT_TYPES, TYPE_LABEL, formatBytes, typeHasNumber } from "@/lib/papers/format";
+import { ASSESSMENT_TYPES, TYPE_LABEL, formatBytes, paperYears, typeHasNumber } from "@/lib/papers/format";
 
 export type UploadState = "ready" | "uploading" | "added" | "duplicate" | "conflict" | "error";
 export type FileMeta = {
@@ -26,7 +26,7 @@ export type FileMeta = {
 };
 
 const thisYear = new Date().getFullYear();
-const YEARS = Array.from({ length: 16 }, (_, i) => thisYear - i);
+const YEARS = paperYears(thisYear);
 
 export function FileCard({ meta, onChange, onRemove, onApplyAll, canApplyAll, onConfirm, busy }: { meta: FileMeta; onChange: (p: Partial<FileMeta>) => void; onRemove: () => void; onApplyAll: () => void; canApplyAll: boolean; onConfirm?: () => void; busy?: boolean }) {
   const editable = meta.state === "ready" || meta.state === "error" || meta.state === "conflict";

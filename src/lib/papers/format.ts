@@ -64,3 +64,10 @@ export function timeAgo(d: Date | string | number) {
 export function formatDate(d: Date | string | number, opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" }) {
   return new Date(d).toLocaleDateString("en-GB", { timeZone: "Africa/Windhoek", ...opts });
 }
+
+/** Oldest year a paper can be filed under — shared by every year picker and the server checks. */
+export const MIN_PAPER_YEAR = 2000;
+/** Years offered in pickers, newest first. */
+export function paperYears(now = new Date().getFullYear()) {
+  return Array.from({ length: now - MIN_PAPER_YEAR + 1 }, (_, i) => now - i);
+}

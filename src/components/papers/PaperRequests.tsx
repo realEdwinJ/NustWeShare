@@ -7,7 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Label, Select } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
-import { ASSESSMENT_TYPES, TYPE_LABEL, timeAgo } from "@/lib/papers/format";
+import { ASSESSMENT_TYPES, TYPE_LABEL, paperYears, timeAgo } from "@/lib/papers/format";
 
 type Req = { id: string; academicYear: number | null; assessmentType: string | null; note: string | null; votes: number; createdAt: string };
 
@@ -150,7 +150,7 @@ export function PaperRequests({ moduleCode }: { moduleCode: string }) {
               <Label htmlFor="rq-year">Year</Label>
               <Select id="rq-year" value={year} onChange={(e) => setYear(e.target.value)} className="mt-1.5">
                 <option value="">Any</option>
-                {Array.from({ length: 12 }, (_, i) => thisYear - i).map((y) => (
+                {paperYears(thisYear).map((y) => (
                   <option key={y} value={y}>
                     {y}
                   </option>

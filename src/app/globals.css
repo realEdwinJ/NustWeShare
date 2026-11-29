@@ -139,8 +139,13 @@
   to { background-position: 200% 0; }
 }
 
-* {
-  border-color: var(--border);
+/* Base layer so border-colour utilities (border-info, focus:border-ring, …) can override it */
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
 }
 
 html {

@@ -15,6 +15,17 @@ export async function removePaper(paperId: string, reason: string) {
   await Promise.all(files.map((f) => storage.delete(f.key).catch(() => {})));
 }
 
+/** Hide an active paper until a moderator reviews it (files are kept). Returns true if it was hidden now. */
+export async function hideForReview(paperId: string): Promise<boolean> {
+  const db = getDb();
+  const res = await db
+    .update(papers)
+    .set({ status: "pending", deletionReason: "reports_review", updatedAt: new Date() })
+    .where(and(eq(papers.id, paperId), eq(papers.status, "active")))
+    .returning({ id: papers.id });
+  return res.length > 0;
+}
+
 /** Mark open requests that match a newly added paper as fulfilled. */
 export async function fulfilRequests(p: { id: string; moduleId: string; academicYear: number; assessmentType: AssessmentType }) {
   const db = getDb();

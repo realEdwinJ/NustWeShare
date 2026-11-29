@@ -171,6 +171,9 @@ export async function POST(req: NextRequest) {
         if (prevPaper[0]?.status === "deleted" && prevPaper[0].reason !== "uploader") {
           throw new AppError("This exact file was removed by moderators or after community reports, so it can't be re-uploaded.", "REMOVED_CONTENT", 409);
         }
+        if (prevPaper[0]?.status === "pending" && prevPaper[0].reason === "reports_review") {
+          throw new AppError("This exact file was reported by several students and is waiting for a moderator, so it can't be uploaded again right now.", "UNDER_REVIEW", 409);
+        }
         const stale = prevPaper[0]?.status !== "active" || !(await storedFileExists(existingFile[0].r2ObjectKey));
         if (stale) {
           await db.delete(paperFiles).where(eq(paperFiles.id, existingFile[0].id));

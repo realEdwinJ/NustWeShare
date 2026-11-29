@@ -21,7 +21,7 @@ export default function CopyrightPage() {
       </section>
       <section>
         <h2>Community moderation</h2>
-        <p>Every paper has a Report button. Moderators review reports, and a paper that receives five independent reports is taken down automatically and its file deleted.</p>
+        <p>Every paper has a Report button. Moderators review reports, and a paper that receives five independent reports is hidden straight away until a moderator checks it. For copyright takedowns, contact us and we remove the file permanently.</p>
       </section>
     </ProsePage>
   );

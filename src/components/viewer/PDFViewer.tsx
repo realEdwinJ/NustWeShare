@@ -285,7 +285,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
   useEffect(() => {
     if (!fullscreen || document.fullscreenElement) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setFullscreen(false);
+      if (e.key === "Escape" && !e.defaultPrevented && !document.querySelector("dialog[open]")) setFullscreen(false);
     };
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -411,7 +411,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
       // Shortcuts only act on the reader: focus inside it, or nothing focused on the page (WCAG 2.1.4).
       // Single-letter keys need focus inside the reader so they never hijack typing or assistive tech.
       const inReader = !!rootRef.current?.contains(t);
-      const onPage = inReader || t === document.body || t === document.documentElement;
+      const onPage = inReader || t === document.body || t === document.documentElement || t?.id === "main-content";
       if (!onPage) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f") {
         e.preventDefault();
@@ -507,7 +507,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
           <PanelLeft />
         </Button>
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page - 1)} disabled={page <= 1 || status !== "ready"} aria-label="Previous page" className="max-[379px]:hidden">
+          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page - 1)} disabled={page <= 1 || status !== "ready"} aria-label="Previous page" className="max-[349px]:hidden">
             <ChevronLeft />
           </Button>
           <form
@@ -530,7 +530,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
             />
             <span className="text-muted-foreground max-[379px]:text-xs">/ {numPages || "–"}</span>
           </form>
-          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page + 1)} disabled={page >= numPages || status !== "ready"} aria-label="Next page" className="max-[379px]:hidden">
+          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page + 1)} disabled={page >= numPages || status !== "ready"} aria-label="Next page" className="max-[349px]:hidden">
             <ChevronRight />
           </Button>
         </div>
@@ -623,7 +623,13 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
                   if (e.key === "Enter") {
                     e.preventDefault();
                     stepMatch(e.shiftKey ? -1 : 1);
-                  } else if (e.key === "Escape") closeFind();
+                  } else if (e.key === "Escape") {
+                    // Close Find first; a second Escape leaves full screen
+                    e.preventDefault();
+                    e.stopPropagation();
+                    e.nativeEvent.stopImmediatePropagation();
+                    closeFind();
+                  }
                 }}
                 placeholder="Find in document…"
                 className="h-8 w-full rounded-lg border bg-background pl-8 pr-20 text-sm outline-none focus:border-ring"
