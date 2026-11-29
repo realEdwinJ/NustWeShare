@@ -167,7 +167,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             }
           }}
           placeholder="Search modules, codes, programmes…"
-          className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+          className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground focus-visible:outline-none"
           role="combobox"
           aria-expanded="true"
           aria-controls="cmdk-list"

@@ -21,6 +21,8 @@ import { getUserFromRequest } from "@/lib/auth/current";
 import { getModuleByCode } from "@/lib/papers/queries";
 import { fulfilRequests, storedFileExists } from "@/lib/papers/moderation";
 import { getClientIp } from "@/lib/http";
+import { reports } from "@/db/schema/reports";
+import { paperTitle } from "@/lib/papers/format";
 
 export const dynamic = "force-dynamic";
 
@@ -117,7 +119,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Parse per-file metadata JSON if provided
-  let metadataArray: Array<{ filename?: string; assessmentType?: string | null; assessmentNumber?: number | null; academicYear?: number | null; semester?: number | null }> = [];
+  let metadataArray: Array<{ filename?: string; assessmentType?: string | null; assessmentNumber?: number | null; academicYear?: number | null; semester?: number | null; confirmed?: boolean }> = [];
   const metaRaw = form.get("metadata") as string | null;
   if (metaRaw) {
     try {
@@ -140,7 +142,7 @@ export async function POST(req: NextRequest) {
     if (info?.facultySlug) facultySlug = info.facultySlug;
   } catch {}
 
-  const results: Array<{ filename: string; status: "added" | "duplicate" | "alternate" | "error"; paperId?: string; message?: string; duplicatePaper?: any }> = [];
+  const results: Array<{ filename: string; status: "added" | "duplicate" | "alternate" | "conflict" | "error"; paperId?: string; message?: string; duplicatePaper?: any; conflictWith?: { paperId: string; label: string; moduleCode: string } }> = [];
 
   for (let idx = 0; idx < files.length; idx++) {
     const file = files[idx];
@@ -221,6 +223,7 @@ export async function POST(req: NextRequest) {
 
       // Text fingerprint Level 3 (Spec 28) — try extract text via pdfjs
       let textFingerprint: string | null = null;
+      let conflictNote: string | null = null;
       const extracted = await extractPdfText(buf);
       if (extracted.error) logger.warn("text_extraction_failed", { filename: originalName, error: extracted.error.slice(0, 200) });
       if (extracted.text.trim().length > 50) {
@@ -236,14 +239,28 @@ export async function POST(req: NextRequest) {
           .limit(50);
         const onTarget = existingByText.some((r) => r.paperId === paperId);
         if (existingByText.length > 0 && !onTarget) {
-          if (paperCreated) await db.delete(papers).where(eq(papers.id, paperId)).catch(() => {});
-          results.push({
-            filename: originalName,
-            status: "duplicate",
-            paperId: existingByText[0].paperId,
-            message: "This looks like a paper we already have (same text), filed under different details. Check the year, semester and type.",
-          });
-          continue;
+          const otherId = existingByText[0].paperId;
+          const other = await db
+            .select({ code: modules.code, year: papers.academicYear, sem: papers.semester, type: papers.assessmentType, num: papers.assessmentNumber })
+            .from(papers)
+            .innerJoin(modules, eq(papers.moduleId, modules.id))
+            .where(eq(papers.id, otherId))
+            .limit(1);
+          const o = other[0];
+          const label = o ? paperTitle({ moduleCode: o.code, academicYear: o.year, semester: o.sem, assessmentType: o.type as string, assessmentNumber: o.num }) : "another paper";
+          if (!meta.confirmed) {
+            // Ask the student to double-check — but let them insist: the existing copy may be the mislabelled one
+            if (paperCreated) await db.delete(papers).where(eq(papers.id, paperId)).catch(() => {});
+            results.push({
+              filename: originalName,
+              status: "conflict",
+              paperId: otherId,
+              conflictWith: { paperId: otherId, label, moduleCode: o?.code ?? "" },
+              message: `This has the same text as ${label}, which is already on NustWeShare. Check the details — or, if yours are right, upload it for a moderator to review.`,
+            });
+            continue;
+          }
+          conflictNote = `Uploader confirmed these details, but the text matches ${label} (paper ${otherId}). One of the two is probably mislabelled.`;
         }
       }
 
@@ -303,6 +320,15 @@ export async function POST(req: NextRequest) {
         throw e;
       }
 
+      if (conflictNote) {
+        // Put it in front of moderators: a system flag in the reports queue on the new copy
+        await db
+          .insert(reports)
+          .values({ paperId, reason: "duplicate", details: conflictNote, reporterId: null, reporterIpHash: "system:upload-conflict" })
+          .onConflictDoNothing()
+          .catch((e: any) => logger.warn("conflict_flag_failed", { error: String(e?.message ?? e).slice(0, 200) }));
+      }
+
       if (!becomesCanonical) {
         results.push({
           filename: originalName,
@@ -329,7 +355,12 @@ export async function POST(req: NextRequest) {
       try {
         await fulfilRequests({ id: paperId, moduleId: moduleRow.id, academicYear, assessmentType: finalType as any });
       } catch {}
-      results.push({ filename: originalName, status: "added", paperId, message: "Paper added successfully." });
+      results.push({
+        filename: originalName,
+        status: "added",
+        paperId,
+        message: conflictNote ? "Paper added and sent to moderators to check against the matching paper." : "Paper added successfully.",
+      });
     } catch (err: any) {
       const msg = err?.message || "Failed to process file.";
       if (err instanceof AppError) {
@@ -351,10 +382,18 @@ export async function POST(req: NextRequest) {
   const duplicates = results.filter((r) => r.status === "duplicate").length;
   const backups = results.filter((r) => r.status === "alternate").length;
   const errors = results.filter((r) => r.status === "error").length;
+  const conflicts = results.filter((r) => r.status === "conflict").length;
 
+  const parts = [
+    added && `${added} added`,
+    backups && `${backups} kept as backup`,
+    duplicates && `${duplicates} already on NustWeShare`,
+    conflicts && `${conflicts} need${conflicts === 1 ? "s" : ""} checking`,
+    errors && `${errors} couldn\u2019t be uploaded`,
+  ].filter(Boolean);
   return NextResponse.json({
     results,
-    summary: { total: files.length, added, backups, duplicates, errors },
-    message: `Thank you for contributing to NustWeShare ❤️ Papers uploaded: ${files.length} · Added: ${added} · Kept as backup: ${backups} · Duplicates: ${duplicates}`,
+    summary: { total: files.length, added, backups, duplicates, conflicts, errors },
+    message: added > 0 ? `Thank you for contributing to NustWeShare ❤️ ${parts.join(" · ")}` : parts.join(" · "),
   });
 }

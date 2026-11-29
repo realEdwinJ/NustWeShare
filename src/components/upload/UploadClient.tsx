@@ -119,19 +119,19 @@ export function UploadClient() {
 
   const patch = (key: string, p: Partial<FileMeta>) => setFiles((cur) => cur.map((f) => (f.key === key ? { ...f, ...p } : f)));
 
-  async function submit() {
+  async function submit(confirmKey?: string) {
     if (!mod) return;
     setBusy(true);
     let added = 0;
     let backups = 0;
     for (const f of files) {
-      if (f.state !== "ready" && f.state !== "error") continue;
-      patch(f.key, { state: "uploading", progress: 3, message: undefined });
+      if (confirmKey ? f.key !== confirmKey : f.state !== "ready" && f.state !== "error") continue;
+      patch(f.key, { state: "uploading", progress: 3, message: undefined, conflictWith: undefined });
       const form = new FormData();
       form.set("moduleId", mod.code);
       form.set("website", hp.current?.value ?? "");
       if (user) form.set("anonymous", anon ? "1" : "0");
-      form.set("metadata", JSON.stringify([{ filename: f.file.name, assessmentType: f.assessmentType, assessmentNumber: f.assessmentNumber, academicYear: f.academicYear, semester: f.semester }]));
+      form.set("metadata", JSON.stringify([{ filename: f.file.name, assessmentType: f.assessmentType, assessmentNumber: f.assessmentNumber, academicYear: f.academicYear, semester: f.semester, confirmed: confirmKey === f.key }]));
       form.append("files", f.file);
       try {
         const { status, json } = await uploadOne(form, (p) => patch(f.key, { progress: p }));
@@ -143,10 +143,12 @@ export function UploadClient() {
         const r = json.results?.[0];
         if (r?.status === "added") {
           added++;
-          patch(f.key, { state: "added", progress: 100, message: "Added — thank you!", paperId: r.paperId });
+          patch(f.key, { state: "added", progress: 100, message: confirmKey ? "Added — a moderator will compare it with the matching paper. Thank you!" : "Added — thank you!", paperId: r.paperId });
         } else if (r?.status === "alternate") {
           backups++;
           patch(f.key, { state: "duplicate", progress: 100, message: "This paper is already here, so your copy was kept as a backup.", paperId: r.paperId });
+        } else if (r?.status === "conflict") {
+          patch(f.key, { state: "conflict", progress: 0, message: r.message, conflictWith: r.conflictWith ? { paperId: r.conflictWith.paperId, label: r.conflictWith.label } : undefined });
         } else if (r?.status === "duplicate") {
           patch(f.key, { state: "duplicate", progress: 100, message: r.message || "We already have this file.", paperId: r.paperId });
         } else patch(f.key, { state: "error", message: r?.message || "Upload failed." });
@@ -160,8 +162,9 @@ export function UploadClient() {
   }
 
   const pending = files.filter((f) => f.state === "ready" || f.state === "error").length;
+  const conflicts = files.filter((f) => f.state === "conflict").length;
   const missingDetails = files.filter((f) => (f.state === "ready" || f.state === "error") && (!f.semester || !f.academicYear || !f.assessmentType)).length;
-  const done = files.length > 0 && pending === 0 && !busy;
+  const done = files.length > 0 && pending === 0 && conflicts === 0 && !busy;
   const addedCount = files.filter((f) => f.state === "added").length;
 
   return (
@@ -209,6 +212,8 @@ export function UploadClient() {
                 onChange={(p) => patch(f.key, p)}
                 onRemove={() => setFiles((cur) => cur.filter((x) => x.key !== f.key))}
                 canApplyAll={files.length > 1}
+                onConfirm={() => submit(f.key)}
+                busy={busy}
                 onApplyAll={() => setFiles((cur) => cur.map((x) => (x.state === "ready" ? { ...x, academicYear: f.academicYear ?? x.academicYear, semester: f.semester ?? x.semester } : x)))}
               />
             ))}
@@ -254,12 +259,17 @@ export function UploadClient() {
               Pick the module above — every paper needs one.
             </p>
           )}
+          {conflicts > 0 && !busy && (
+            <p className="text-sm text-warning sm:order-first sm:basis-full" role="status">
+              {conflicts} file{conflicts === 1 ? " needs" : "s need"} checking — see the note{conflicts === 1 ? "" : "s"} above.
+            </p>
+          )}
           {missingDetails > 0 && !busy && (
             <p className="text-sm text-warning sm:order-first sm:basis-full" role="status">
               Choose the type, year and semester for {missingDetails} file{missingDetails === 1 ? "" : "s"} — they&apos;re on the paper&apos;s cover page.
             </p>
           )}
-          <Button size="lg" variant="brand" onClick={submit} disabled={!mod || pending === 0 || busy || missingDetails > 0} loading={busy}>
+          <Button size="lg" variant="brand" onClick={() => submit()} disabled={!mod || pending === 0 || busy || missingDetails > 0} loading={busy}>
             {busy ? "Uploading…" : <><Heart /> Share {pending || ""} paper{pending === 1 ? "" : "s"}</>}
           </Button>
         </div>
