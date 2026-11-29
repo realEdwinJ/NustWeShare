@@ -54,6 +54,12 @@ export function ModulePapers({ moduleCode, moduleName, papers, savedIds = [], in
   useEffect(() => {
     if (firstRun.current) {
       firstRun.current = false;
+      // Back/forward can restore a cached render made before the filters were chosen: trust the URL
+      const sp = new URLSearchParams(window.location.search);
+      const y = sp.get("year"), t = sp.get("type"), s = sp.get("sem");
+      if (y && /^\d{4}$/.test(y) && y !== year) setYear(y);
+      if (t && /^[A-Z]+$/.test(t) && t !== type) setType(t);
+      if ((s === "1" || s === "2") && s !== sem) setSem(s);
       return;
     }
     const u = new URL(window.location.href);

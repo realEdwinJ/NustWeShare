@@ -507,7 +507,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
           <PanelLeft />
         </Button>
         <div className="flex items-center gap-0.5">
-          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page - 1)} disabled={page <= 1 || status !== "ready"} aria-label="Previous page">
+          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page - 1)} disabled={page <= 1 || status !== "ready"} aria-label="Previous page" className="max-[379px]:hidden">
             <ChevronLeft />
           </Button>
           <form
@@ -530,7 +530,7 @@ export function PDFViewer({ url, title, docId, downloadUrl, defaultZoom = "fit-w
             />
             <span className="text-muted-foreground max-[379px]:text-xs">/ {numPages || "–"}</span>
           </form>
-          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page + 1)} disabled={page >= numPages || status !== "ready"} aria-label="Next page">
+          <Button variant="ghost" size="icon-sm" onClick={() => goTo(page + 1)} disabled={page >= numPages || status !== "ready"} aria-label="Next page" className="max-[379px]:hidden">
             <ChevronRight />
           </Button>
         </div>
