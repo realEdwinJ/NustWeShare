@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "next dev --webpack",
     "build": "next build --webpack",
-    "build:worker": "opennextjs-cloudflare build",
+    "build:worker": "node scripts/build-worker.mjs",
     "deploy": "opennextjs-cloudflare build && wrangler deploy",
     "deploy:preview": "opennextjs-cloudflare build && wrangler deploy --env preview",
     "start": "next start",
