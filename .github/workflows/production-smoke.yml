@@ -17,11 +17,12 @@ jobs:
         run: |
           set -euo pipefail
           BASE_URL="https://nustweshare.customadonnis.workers.dev"
+          EXPECTED_SHA="${{ github.event.workflow_run.head_sha }}"
           echo "Waiting for the production Worker to become healthy at $BASE_URL"
           healthy=0
           for attempt in $(seq 1 60); do
             body="$(curl --connect-timeout 10 --max-time 20 -fsS "$BASE_URL/api/health" 2>/dev/null || true)"
-            if [ -n "$body" ] && echo "$body" | jq -e '.ok == true and .checks.db.ok == true and .checks.r2.ok == true and .checks.env.ok == true' >/dev/null; then
+            if [ -n "$body" ] && echo "$body" | jq -e --arg sha "$EXPECTED_SHA" '.ok == true and .build == $sha and .checks.db.ok == true and .checks.r2.ok == true and .checks.env.ok == true' >/dev/null; then
               echo "$body" | jq .
               healthy=1
               break
