@@ -1,14 +1,11 @@
 name: Production smoke test
 
 on:
-  workflow_run:
-    workflows: ["CI"]
-    types: [completed]
+  push:
     branches: [master]
 
 jobs:
   smoke:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -17,7 +14,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE_URL="https://nustweshare.customadonnis.workers.dev"
-          EXPECTED_SHA="${{ github.event.workflow_run.head_sha }}"
+          EXPECTED_SHA="$GITHUB_SHA"
           echo "Waiting for the production Worker to become healthy at $BASE_URL"
           healthy=0
           for attempt in $(seq 1 60); do
