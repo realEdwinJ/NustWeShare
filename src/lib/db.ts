@@ -4,6 +4,7 @@ import * as schema from "@/db/schema";
 
 let pool: Pool | null = null;
 let dbInstance: ReturnType<typeof drizzle<typeof schema>> | null = null;
+let connectionUsesHyperdrive = false;
 
 /**
  * Detects whether we're executing inside the Cloudflare Workers runtime
@@ -45,6 +46,7 @@ function sanitizeConnectionString(cs: string): string {
 }
 
 function getConnectionString(): string {
+  connectionUsesHyperdrive = false;
   let hyperdrivePresent = false;
   let hyperdriveConnStr: string | undefined;
 
@@ -55,7 +57,6 @@ function getConnectionString(): string {
     const ctx = getCloudflareContext();
     hyperdrivePresent = !!ctx?.env?.HYPERDRIVE;
     hyperdriveConnStr = ctx?.env?.HYPERDRIVE?.connectionString as string | undefined;
-    hyperdriveId = (ctx?.env?.HYPERDRIVE as any)?.id as string | undefined;
     // Also check if DATABASE_URL is available via Hyperdrive env for fallback debugging
     if (!hyperdriveConnStr && ctx?.env?.DATABASE_URL) {
       hyperdriveConnStr = undefined; // keep separate
@@ -69,14 +70,11 @@ function getConnectionString(): string {
     }
   }
 
-  // If Hyperdrive placeholder ID is still the default fake one, ignore it and force DATABASE_URL fallback
-  // This prevents "database not connected" on first click when Hyperdrive not properly configured in Cloudflare dashboard
-  const isPlaceholderHyperdrive = hyperdriveId === "507d02782751464e9d9b46bcd732f2ea";
-  if (hyperdriveConnStr && !isPlaceholderHyperdrive) {
+  // A Hyperdrive ID is an opaque resource identifier, not a placeholder marker.
+  // Use the connection string supplied by the bound, provisioned Hyperdrive resource.
+  if (hyperdriveConnStr) {
+    connectionUsesHyperdrive = true;
     return sanitizeConnectionString(hyperdriveConnStr);
-  }
-  if (hyperdriveConnStr && isPlaceholderHyperdrive) {
-    console.warn("[db] Hyperdrive ID is placeholder, falling back to DATABASE_URL");
   }
 
   // Prefer Hyperdrive env DATABASE_URL if present (wrangler secret), then process.env
@@ -122,7 +120,7 @@ type DrizzleDb = ReturnType<typeof drizzle<typeof schema>>;
 
 function createPool(): Pool {
   const connectionString = getConnectionString();
-  const isHyperdrive = isHyperdriveConnectionString(connectionString);
+  const isHyperdrive = connectionUsesHyperdrive || isHyperdriveConnectionString(connectionString);
   // Hyperdrive manages TLS; direct Neon/remote Postgres requires SSL
   const needsSsl = !isHyperdrive && (connectionString.includes("sslmode=require") || connectionString.includes("neon.tech"));
   const workers = isWorkersRuntime();
