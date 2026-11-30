@@ -35,7 +35,7 @@
 	"env": {
 		"preview": {
 			"vars": {
-				"NEXT_PUBLIC_APP_URL": "https://preview.nustweshare.workers.dev"
+				"NEXT_PUBLIC_APP_URL": "https://nustweshare-preview.customadonnis.workers.dev"
 			},
 			"hyperdrive": [
 				{
