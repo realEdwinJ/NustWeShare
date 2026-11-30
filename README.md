@@ -28,7 +28,7 @@ Google search + clean academic archive + simple document viewer — not a univer
 ## Stack (Spec 93)
 
 - Frontend: Next.js 16 (App Router, webpack), React 19, TypeScript strict, Tailwind 4
-- Deployment: Cloudflare Workers + OpenNext (`@opennextjs/cloudflare`, `wrangler.toml` `main = ".open-next/worker.js"`)
+- Deployment: Cloudflare Workers + OpenNext (`@opennextjs/cloudflare`, `wrangler.jsonc` `main = ".open-next/worker.js"`)
 - DB: PostgreSQL (Neon/Supabase free tier) + Drizzle ORM, `pg_trgm` GIN indexes
 - Storage: Cloudflare R2 (S3 compat)
 - PDF: `pdfjs-dist` viewer, `pdf-lib` page count/validation
@@ -113,7 +113,7 @@ wrangler deploy       # or npm run deploy
 # Preview: npm run deploy:preview
 ```
 
-GitHub Actions `.github/workflows/deploy.yml` auto-deploys on push to `main` (test → build → deploy via `cloudflare/wrangler-action@v3`). See `docs/deployment.md`.
+Cloudflare Workers Builds deploys the `master` branch. GitHub Actions runs verification only; it does not deploy production. See `docs/deployment.md`.
 
 Health: `GET /api/health` → `{ ok, checks: {db,r2,env} }`
 
