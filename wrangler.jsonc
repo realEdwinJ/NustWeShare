@@ -1,8 +1,7 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "nustweshare",
-	// Billed account (moved from the previous account)
-	"account_id": "977c154319bfbdee6a3ecfd81b69d53d",
+	"account_id": "98f09fa4e54beb3ed8f654fb12f48a1e",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-08-25",
 	"compatibility_flags": [
@@ -17,7 +16,7 @@
 		"enabled": true
 	},
 	"vars": {
-		"NEXT_PUBLIC_APP_URL": "https://nustweshare.longa-web.workers.dev"
+		"NEXT_PUBLIC_APP_URL": "https://nustweshare.customadonnis.workers.dev"
 	},
 	"r2_buckets": [
 		{
@@ -29,7 +28,7 @@
 	"hyperdrive": [
 		{
 			"binding": "HYPERDRIVE",
-			"id": "46fc43cba63945b981c8cd8b2d9a47bc",
+			"id": "507d02782751464e9d9b46bcd732f2ea",
 			// Only used by the local emulator (wrangler dev / OpenNext deploy step); not a production credential
 			"localConnectionString": "postgresql://postgres:postgres@localhost:5432/nustweshare"
 		}
