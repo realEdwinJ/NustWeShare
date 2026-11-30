@@ -1,0 +1,2 @@
+DROP INDEX "uq_reports_paper_ip";--> statement-breakpoint
+CREATE UNIQUE INDEX "uq_reports_paper_ip" ON "reports" USING btree ("paper_id","reporter_ip_hash") WHERE reporter_ip_hash IS NOT NULL AND reporter_id IS NULL;

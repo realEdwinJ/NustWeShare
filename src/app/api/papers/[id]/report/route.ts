@@ -1,26 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, count } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { papers } from "@/db/schema/papers";
-import { paperFiles } from "@/db/schema/paper_files";
 import { reports } from "@/db/schema/reports";
 import { hashIp } from "@/lib/security/sanitize";
-import { rateLimit, limits } from "@/lib/security/rateLimit";
+import { rateLimitShared, limits } from "@/lib/security/rateLimit";
 import { logger } from "@/lib/logger";
-import { getStorage } from "@/lib/r2/client";
+import { hideForReview } from "@/lib/papers/moderation";
+import { getUserFromRequest } from "@/lib/auth/current";
+import { getClientIp } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 const VALID_REASONS = new Set(["duplicate", "wrong_module", "wrong_year", "wrong_assessment_type", "corrupted", "not_paper", "other"]);
 
-// POST /api/papers/[id]/report — anonymous, one report per reporter per paper, auto 5-delete (Spec 33-34)
+// POST /api/papers/[id]/report — one report per reporter per paper; 5 reports hide the paper until a moderator decides
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
+  const ip = getClientIp(req);
   const ipHash = hashIp(ip);
 
-  const rl = rateLimit({ key: `report:${ipHash.slice(0, 16)}`, limit: limits.report.limit, windowMs: limits.report.windowMs });
-  if (!rl.allowed) {
+  // Signed-in students are limited per account (a whole campus shares one network); guests per network
+  const reporter = await getUserFromRequest(req);
+  const rl = reporter
+    ? await rateLimitShared({ key: `report:u:${reporter.id}`, limit: limits.report.limit, windowMs: limits.report.windowMs })
+    : await rateLimitShared({ key: `report:${ipHash.slice(0, 16)}`, limit: limits.report.limit, windowMs: limits.report.windowMs });
+  const daily = reporter ? await rateLimitShared({ key: `report-day:u:${reporter.id}`, limit: 30, windowMs: 24 * 60 * 60 * 1000 }) : { allowed: true };
+  if (!rl.allowed || !daily.allowed) {
     return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Too many reports. Try again soon." } }, { status: 429 });
   }
 
@@ -38,18 +44,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     return NextResponse.json({ error: { code: "VALIDATION_ERROR", message: "Invalid report reason." } }, { status: 400 });
   }
 
-  // Try to get reporterId from session if logged in (optional)
-  let reporterId: string | null = null;
-  const sessionCookie = req.cookies.get("session")?.value;
-  if (sessionCookie) {
-    try {
-      const { verifySessionToken } = await import("@/lib/auth/session");
-      const { getEnv } = await import("@/lib/env");
-      const env = getEnv();
-      const uid = verifySessionToken(sessionCookie, env.APP_SECRET);
-      if (uid) reporterId = uid;
-    } catch {}
-  }
+  const reporterId: string | null = reporter?.id ?? null;
 
   try {
     const db = getDb();
@@ -57,18 +52,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Check paper exists and active
     const pap = await db.select().from(papers).where(eq(papers.id, id)).limit(1);
     if (pap.length === 0) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Paper not found." } }, { status: 404 });
-    if (pap[0].status === "deleted") return NextResponse.json({ error: { code: "PAPER_DELETED", message: "This paper is no longer available." } }, { status: 410 });
+    if (pap[0].status !== "active") return NextResponse.json({ error: { code: "PAPER_DELETED", message: "This paper is no longer available." } }, { status: 410 });
 
     // Check duplicate report from same reporter (Spec 34) — use DB-level filter, not in-memory
-    const { and } = await import("drizzle-orm");
     if (reporterId) {
-      const { eq: eq2 } = await import("drizzle-orm");
       const existing = await db.select().from(reports).where(and(eq(reports.paperId, id), eq(reports.reporterId, reporterId))).limit(1);
       if (existing.length > 0) {
         return NextResponse.json({ error: { code: "ALREADY_REPORTED", message: "You've already reported this paper." } }, { status: 409 });
       }
     } else {
-      const existing = await db.select().from(reports).where(and(eq(reports.paperId, id), eq(reports.reporterIpHash, ipHash))).limit(1);
+      const existing = await db.select().from(reports).where(and(eq(reports.paperId, id), eq(reports.reporterIpHash, ipHash), sql`${reports.reporterId} IS NULL`)).limit(1);
       if (existing.length > 0) {
         return NextResponse.json({ error: { code: "ALREADY_REPORTED", message: "You've already reported this paper." } }, { status: 409 });
       }
@@ -87,32 +80,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     logger.reportActivity({ paperId: id, reason, reporterId: reporterId ? reporterId.slice(0, 8) : "ghost" });
 
-    // Count reports for this paper
-    const cntRes = await db.select({ c: count() }).from(reports).where(eq(reports.paperId, id));
-    const reportCount = Number(cntRes[0]?.c ?? 0);
+    // Count people's reports (system notes from the upload check don't count). Only "trusted" reports can hide a
+    // paper: guests, or accounts at least a day old — and they must come from at least 3 different networks, so
+    // one person with a handful of fresh accounts can't take papers down.
+    const cnt = await db.execute(sql`
+      SELECT count(*)::int AS total,
+             count(*) FILTER (WHERE r.reporter_id IS NULL OR u.created_at < now() - interval '24 hours')::int AS trusted,
+             count(DISTINCT r.reporter_ip_hash) FILTER (WHERE r.reporter_id IS NULL OR u.created_at < now() - interval '24 hours')::int AS nets
+      FROM reports r LEFT JOIN users u ON u.id = r.reporter_id
+      WHERE r.paper_id = ${id} AND coalesce(r.reporter_ip_hash, '') NOT LIKE 'system:%'`);
+    const c0 = (cnt.rows as any[])[0] ?? {};
+    const reportCount = Number(c0.total ?? 0);
+    const shouldHide = Number(c0.trusted ?? 0) >= 5 && Number(c0.nets ?? 0) >= 3;
 
-    // Auto 5-report soft delete (Spec 34-35)
-    if (reportCount >= 5) {
-      // Check if already deleted
-      const fresh = await db.select().from(papers).where(eq(papers.id, id)).limit(1);
-      if (fresh[0]?.status !== "deleted") {
-        await db.update(papers).set({ status: "deleted", deletedAt: new Date(), deletionReason: "5_reports" }).where(eq(papers.id, id));
-        // Delete R2 objects for this paper (all files)
-        try {
-          const files = await db.select().from(paperFiles).where(eq(paperFiles.paperId, id));
-          const storage = getStorage();
-          for (const f of files) {
-            try {
-              await storage.delete(f.r2ObjectKey);
-            } catch {}
-          }
-        } catch {}
-        logger.info("paper_auto_deleted_5_reports", { paperId: id, reportCount });
-        return NextResponse.json({ ok: true, deleted: true, reportCount, message: "Paper removed after 5 reports. Thank you for keeping the community clean." });
-      }
+    // Site-wide brake: at most 10 automatic hides an hour; beyond that reports wait for a moderator
+    const brake = shouldHide ? await rateLimitShared({ key: "autohide:site", limit: 10, windowMs: 60 * 60 * 1000 }) : { allowed: false };
+    if (shouldHide && !brake.allowed) logger.warn("autohide_brake_engaged", { paperId: id });
+
+    // Hiding keeps the file until a moderator restores or removes it — reports alone never delete
+    if (shouldHide && brake.allowed && (await hideForReview(id))) {
+      logger.info("paper_hidden_5_reports", { paperId: id, reportCount });
+      return NextResponse.json({ ok: true, hidden: true, reportCount, message: "Thanks — enough students reported this paper that it's hidden until a moderator checks it." });
     }
 
-    return NextResponse.json({ ok: true, deleted: false, reportCount, message: "Report received. Thank you." });
+    return NextResponse.json({ ok: true, hidden: false, reportCount, message: "Report received. Thank you." });
   } catch (e) {
     console.error("[api/papers/[id]/report]", e);
     return NextResponse.json({ error: { code: "DB_ERROR", message: "Could not submit report." } }, { status: 500 });
