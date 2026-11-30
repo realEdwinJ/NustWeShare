@@ -1,0 +1,46 @@
+name: Production smoke test
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [master]
+
+jobs:
+  smoke:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Wait for Cloudflare production deployment and verify runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE_URL="https://nustweshare.customadonnis.workers.dev"
+          echo "Waiting for the production Worker to become healthy at $BASE_URL"
+          healthy=0
+          for attempt in $(seq 1 60); do
+            body="$(curl --connect-timeout 10 --max-time 20 -fsS "$BASE_URL/api/health" 2>/dev/null || true)"
+            if [ -n "$body" ] && echo "$body" | jq -e '.ok == true and .checks.db.ok == true and .checks.r2.ok == true and .checks.env.ok == true' >/dev/null; then
+              echo "$body" | jq .
+              healthy=1
+              break
+            fi
+            echo "Health check attempt $attempt/60 not ready yet"
+            sleep 10
+          done
+          if [ "$healthy" -ne 1 ]; then
+            echo "Production health check did not become healthy within 10 minutes."
+            echo "Last response: ${body:-<no response>}"
+            exit 1
+          fi
+
+          for route in / /browse /search /upload /login /register; do
+            code="$(curl --connect-timeout 10 --max-time 30 -sS -o /dev/null -w '%{http_code}' "$BASE_URL$route" || true)"
+            echo "$route -> HTTP $code"
+            if [ "$code" != "200" ]; then
+              echo "Route smoke test failed: $route"
+              exit 1
+            fi
+          done
+          echo "Production smoke tests passed."
