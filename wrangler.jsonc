@@ -1,6 +1,7 @@
 {
 	"$schema": "./node_modules/wrangler/config-schema.json",
 	"name": "nustweshare",
+	"account_id": "98f09fa4e54beb3ed8f654fb12f48a1e",
 	"main": ".open-next/worker.js",
 	"compatibility_date": "2026-08-25",
 	"compatibility_flags": [
@@ -15,7 +16,7 @@
 		"enabled": true
 	},
 	"vars": {
-		"NEXT_PUBLIC_APP_URL": "https://nustweshare.workers.dev"
+		"NEXT_PUBLIC_APP_URL": "https://nustweshare.customadonnis.workers.dev"
 	},
 	"r2_buckets": [
 		{
