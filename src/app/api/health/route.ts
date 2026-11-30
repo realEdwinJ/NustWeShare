@@ -50,6 +50,7 @@ export async function GET() {
       latencyMs: latency,
       timestamp: new Date().toISOString(),
       version: process.env.npm_package_version || "0.1.0",
+      build: process.env.NEXT_PUBLIC_DEPLOY_SHA || "unknown",
     },
     { status: allOk ? 200 : 503, headers: { "Cache-Control": "no-store" } }
   );
