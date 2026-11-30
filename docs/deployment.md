@@ -1,84 +1,43 @@
 # Deployment — Cloudflare Workers + OpenNext
 
-## Stack
+## Production ownership
 
-- **App**: Next.js 16 with OpenNext (`@opennextjs/cloudflare`) → Cloudflare Workers (not Pages, Spec 47)
-- **DB**: PostgreSQL free tier (Neon/Supabase) — `DATABASE_URL`
-- **Storage**: Cloudflare R2 private bucket `nustweshare-papers` (Spec 16)
-- **CDN**: Cloudflare free (Spec 49 $0 target)
+NUST WeShare is deployed to the existing Cloudflare account configured in the repository's `wrangler.jsonc`. Cloudflare Workers Builds is connected directly to `realEdwinJ/NustWeShare` and watches the `master` branch for production deployments. Keep the account ID, Hyperdrive ID, R2 bucket names, and public application URL in `wrangler.jsonc` aligned with that account.
 
-## Prerequisites
+Do not add a second GitHub Actions deployment pipeline: GitHub Actions runs verification only, while Cloudflare Workers Builds performs the actual deployment.
 
-```bash
-# 1. Create R2 bucket
-wrangler r2 bucket create nustweshare-papers
-wrangler r2 bucket create nustweshare-papers-preview
+## Build and deploy
 
-# 2. Create Postgres (Neon https://neon.tech) — copy DATABASE_URL
-# 3. Generate secrets
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))" # APP_SECRET (64)
-node -e "console.log(require('crypto').randomBytes(16).toString('hex'))" # ADMIN_SECRET (32)
-```
+- Build the Cloudflare-compatible Next.js Worker: `npm run build:worker`
+- Deploy locally when explicitly needed: `npx wrangler deploy`
+- Cloudflare production deploy command: `npx wrangler deploy`
+- Non-production branch builds upload a Worker version with `npx wrangler versions upload`; they must not replace production traffic.
 
-## Env Vars
+## Cloudflare resources
 
-See `.env.example`. Required:
+The production Worker is `nustweshare`, the database is accessed through the account's Hyperdrive binding `HYPERDRIVE`, and uploaded PDFs are stored in the `nustweshare-papers` R2 bucket bound as `PAPERS_BUCKET`.
 
-- `DATABASE_URL`
-- `R2_BUCKET` / `R2_ENDPOINT` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` (if using S3 compat outside Workers binding)
-- `APP_SECRET` (session signing)
-- `ADMIN_SECRET` (POST /api/admin/papers/[id]/restore)
-- `NEXT_PUBLIC_APP_URL` (e.g., https://nustweshare.workers.dev)
+Required runtime secrets are configured as Cloudflare Worker secrets, not committed to Git:
+- `APP_SECRET`
+- `ADMIN_SECRET`
 
-Set via:
+Database connectivity is provided by Hyperdrive. Never commit a live PostgreSQL connection string to Wrangler configuration or CI files. For local development, use a local-only connection string in `.dev.vars` or environment variables.
 
-```bash
-wrangler secret put DATABASE_URL
-wrangler secret put APP_SECRET
-wrangler secret put ADMIN_SECRET
-# or via GitHub Actions secrets
-```
+## GitHub verification
 
-## Local Deploy
+The GitHub Actions workflow `.github/workflows/deploy.yml` runs:
+- `npm ci`
+- `npx tsc --noEmit`
+- `npm run lint`
+- `npm test`
+- `npm run build:worker`
 
-```bash
-npm ci
-npm run build:worker   # opennextjs-cloudflare build → .open-next/worker.js
-wrangler deploy        # uses wrangler.toml main = ".open-next/worker.js"
-# Or preview:
-npm run deploy:preview
-```
+These checks are not a substitute for a successful Cloudflare deployment and post-deploy health check.
 
-## CI Deploy (GitHub Actions)
+## Post-deploy verification
 
-Workflow `.github/workflows/deploy.yml` — on push to `main`:
-
-- `npm ci` → `tsc --noEmit` → `npm test` → `npm run build -- --webpack` (checks)
-- `npx @opennextjs/cloudflare build` → `wrangler deploy` via `cloudflare/wrangler-action@v3`
-- Requires GitHub secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DATABASE_URL`, `APP_SECRET`, etc.
-
-## Post-Deploy
-
-```bash
-# Run migrations + seed on production (via `wrangler exec` or local with prod DATABASE_URL)
-DATABASE_URL="postgresql://prod..." npm run db:migrate
-DATABASE_URL="postgresql://prod..." npm run db:seed
-DATABASE_URL="postgresql://prod..." npm run db:verify
-
-# Check health
-curl https://nustweshare.workers.dev/api/health | jq
-# Should return { ok: true, checks: { db: {ok:true}, r2:{ok:true}, env:{ok:true} } }
-
-# Sitemap
-curl https://nustweshare.workers.dev/sitemap.xml | head
-```
-
-## Custom Domain + SSL (Free)
-
-1. Cloudflare Dashboard → Workers & Pages → `nustweshare` → Settings → Triggers → Custom Domain → Add `nustweshare.com`
-2. SSL auto-provisions (free, Spec 49)
-3. CDN cache: R2 custom domain fronted by Cloudflare, `Cache-Control` headers already set for `/_next/static` (1y immutable) and academic metadata (1h)
-
-## Portability
-
-App is portable per Spec 47,94: swap `R2` for `S3` by changing `getStorage()` adapter, swap `DATABASE_URL` to any Postgres — no Cloudflare-specific business logic.
+Check:
+- `GET /api/health` returns healthy database, storage, and environment checks.
+- `/browse`, `/search`, module pages, and paper pages render.
+- PDF upload, view, and download flows work against the production R2 bucket.
+- Authentication/session and admin-only operations work with the configured secrets.
