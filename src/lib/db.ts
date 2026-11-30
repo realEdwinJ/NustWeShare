@@ -18,19 +18,6 @@ function isWorkersRuntime(): boolean {
   );
 }
 
-function getEnvVarFromCloudflare(name: string): string | undefined {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    const { getCloudflareContext } = require("@opennextjs/cloudflare");
-    const ctx = getCloudflareContext();
-    const val = ctx?.env?.[name];
-    if (typeof val === "string" && val.length > 0) return val;
-    // HYPERDRIVE is object, not string
-    if (name === "HYPERDRIVE" && ctx?.env?.HYPERDRIVE) return "__present__";
-  } catch {}
-  return undefined;
-}
-
 function sanitizeConnectionString(cs: string): string {
   // Neon pooler URL with channel_binding=require causes pg 8.x to intermittently fail on SCRAM auth (channel binding not supported in Node pg).
   // Strip channel_binding for Node/Hyperdrive - Hyperdrive handles it internally.
@@ -50,17 +37,12 @@ function getConnectionString(): string {
   let hyperdrivePresent = false;
   let hyperdriveConnStr: string | undefined;
 
-  let hyperdriveId: string | undefined;
   try {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
     const { getCloudflareContext } = require("@opennextjs/cloudflare");
     const ctx = getCloudflareContext();
     hyperdrivePresent = !!ctx?.env?.HYPERDRIVE;
     hyperdriveConnStr = ctx?.env?.HYPERDRIVE?.connectionString as string | undefined;
-    // Also check if DATABASE_URL is available via Hyperdrive env for fallback debugging
-    if (!hyperdriveConnStr && ctx?.env?.DATABASE_URL) {
-      hyperdriveConnStr = undefined; // keep separate
-    }
   } catch (e) {
     // getCloudflareContext not available outside Workers (e.g., next dev) — expected
     if (process.env.NODE_ENV !== "production") {
@@ -78,8 +60,6 @@ function getConnectionString(): string {
   }
 
   // Prefer Hyperdrive env DATABASE_URL if present (wrangler secret), then process.env
-  const cloudflareDatabaseUrl = getEnvVarFromCloudflare("DATABASE_URL");
-  // Need to re-fetch DATABASE_URL string correctly
   let databaseUrl: string | undefined;
   try {
     const { getCloudflareContext } = require("@opennextjs/cloudflare");
@@ -105,7 +85,7 @@ function getConnectionString(): string {
     throw new Error(
       "[db] No database connection available in Workers runtime. " +
       "HYPERDRIVE.connectionString is missing and DATABASE_URL is not set. " +
-      "Check wrangler.jsonc hyperdrive binding and ensure DATABASE_URL secret is set via `wrangler secret put DATABASE_URL` or fix Hyperdrive ID."
+      "Verify the HYPERDRIVE binding in wrangler.jsonc or configure DATABASE_URL as a Worker secret."
     );
   }
 
